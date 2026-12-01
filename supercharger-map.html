@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#f7f8fa" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<title>고속도로 슈퍼차저 지도 — 테슬라 슈퍼차저 휴게소</title>
+<meta name="description" content="대한민국 고속도로 휴게소 테슬라 슈퍼차저 지도 — 운영 중 10곳 15지점, 공사 중 2곳, 설치 예정 20곳." />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --open: #E31937;
+    --construction: #F59E0B;
+    --planned: #64748B;
+    --bg: #eef1f6;
+    --surface: rgba(255, 255, 255, 0.94);
+    --surface-solid: #ffffff;
+    --text: #0f172a;
+    --muted: #5b6b82;
+    --line: rgba(15, 23, 42, 0.10);
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+    --pill-bg: #ffffff;
+    --pill-fg: #0f172a;
+    --pill-bd: rgba(15, 23, 42, 0.14);
+    --chip-bg: rgba(15, 23, 42, 0.05);
+    --chip-on-bg: #0f172a;
+    --chip-on-fg: #ffffff;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html[data-theme="dark"] {
+    --bg: #0b1220;
+    --surface: rgba(17, 25, 40, 0.92);
+    --surface-solid: #111928;
+    --text: #e8eef7;
+    --muted: #94a3b8;
+    --line: rgba(148, 163, 184, 0.18);
+    --shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+    --pill-bg: #0f172a;
+    --pill-fg: #e8eef7;
+    --pill-bd: rgba(226, 232, 240, 0.16);
+    --chip-bg: rgba(148, 163, 184, 0.14);
+    --chip-on-bg: #e8eef7;
+    --chip-on-fg: #0f172a;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+  body { overflow: hidden; }
+
+  #map {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(1200px 600px at 30% 10%, rgba(148, 163, 184, 0.18), transparent 70%),
+      var(--bg);
+    z-index: 0;
+  }
+  .leaflet-container { background: transparent; font-family: inherit; }
+  /* 다크 테마: 같은 OSM 타일을 반전시켜 어둡게 (별도 키 필요한 타일 서버를 쓰지 않음) */
+  html[data-theme="dark"] .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.86) saturate(0.7);
+  }
+  .leaflet-control-attribution {
+    background: rgba(255, 255, 255, 0.72) !important;
+    color: #475569 !important;
+    font-size: 9.5px !important;
+    padding: 1px 5px !important;
+    border-radius: 6px 0 0 0;
+  }
+  html[data-theme="dark"] .leaflet-control-attribution { background: rgba(15, 23, 42, 0.72) !important; color: #94a3b8 !important; }
+  .leaflet-control-attribution a { color: inherit !important; }
+
+  /* ── 상단 바 ───────────────────────────────────────────── */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0;
+    z-index: 1000;
+    padding: calc(var(--safe-top) + 8px) 10px 0;
+    pointer-events: none;
+  }
+  .card {
+    pointer-events: auto;
+    background: var(--surface);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    backdrop-filter: saturate(180%) blur(16px);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+  }
+  .head-card { padding: 10px 10px 9px; }
+
+  .head-row { display: flex; align-items: flex-start; gap: 8px; }
+  .title-wrap { flex: 1 1 auto; min-width: 0; }
+  h1 {
+    margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -0.3px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  h1 .bolt {
+    width: 18px; height: 18px; flex: none; border-radius: 6px;
+    background: var(--open); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; line-height: 1;
+  }
+  #summary {
+    margin: 3px 0 0; font-size: 11px; color: var(--muted); font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .icon-btn {
+    pointer-events: auto; flex: none;
+    width: 32px; height: 32px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--chip-bg); color: var(--text);
+    font-size: 14px; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:active { transform: scale(0.94); }
+
+  .search-row { position: relative; margin-top: 9px; }
+  #q {
+    width: 100%; height: 38px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--chip-bg);
+    color: var(--text); padding: 0 34px 0 32px;
+    font-size: 16px; font-weight: 600; outline: none;
+    font-family: inherit;
+  }
+  #q::placeholder { color: var(--muted); font-weight: 500; font-size: 14px; }
+  #q:focus { border-color: rgba(227, 25, 55, 0.5); background: var(--surface-solid); }
+  .search-ico {
+    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    width: 15px; height: 15px; opacity: 0.55; pointer-events: none;
+  }
+  #qClear {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 0; background: var(--chip-bg); color: var(--text);
+    font-size: 12px; cursor: pointer;
+  }
+  #qClear[hidden] { display: none; }
+
+  .chips {
+    display: flex; gap: 5px; margin-top: 8px;
+    overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    padding-bottom: 1px;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; height: 30px; padding: 0 9px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--chip-bg); color: var(--text);
+    font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: background .15s, color .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .chip:active { transform: scale(0.97); }
+  .chip .sw { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .95; }
+  .chip b { font-weight: 800; opacity: .68; font-size: 11px; }
+  .chip--on { background: var(--chip-on-bg); color: var(--chip-on-fg); border-color: transparent; }
+  .chip--on b { opacity: .75; }
+  .chip--open .sw { background: var(--open); color: var(--open); }
+  .chip--construction .sw { background: var(--construction); color: var(--construction); }
+  .chip--planned .sw { background: var(--planned); color: var(--planned); }
+  .chip--open.chip--on { background: var(--open); color: #fff; }
+  .chip--construction.chip--on { background: var(--construction); color: #3b2603; }
+  .chip--planned.chip--on { background: var(--planned); color: #fff; }
+  .chip--open.chip--on .sw,
+  .chip--construction.chip--on .sw,
+  .chip--planned.chip--on .sw { background: currentColor; }
+  .chip--route { border-style: dashed; }
+  .chip--route.active { background: var(--chip-on-bg); color: var(--chip-on-fg); border-style: solid; }
+
+  /* ── 검색 결과 ─────────────────────────────────────────── */
+  .results {
+    pointer-events: auto;
+    margin: 8px 10px 0;
+    max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 6px;
+  }
+  .results[hidden] { display: none; }
+  .r-item {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 9px 8px; border: 0; border-radius: 11px; background: transparent;
+    color: var(--text); text-align: left; font-family: inherit; cursor: pointer;
+  }
+  .r-item:active, .r-item:hover { background: var(--chip-bg); }
+  .r-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .r-main { display: block; flex: 1 1 auto; min-width: 0; }
+  .r-name { display: block; font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px; }
+  .r-sub { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r-empty { padding: 14px 10px; font-size: 12.5px; color: var(--muted); font-weight: 600; text-align: center; }
+
+  /* ── 지도 위 라벨 ──────────────────────────────────────── */
+  .leaflet-tooltip.lbl {
+    background: transparent; border: 0; box-shadow: none; padding: 0;
+    white-space: nowrap; pointer-events: auto; cursor: pointer;
+  }
+  .leaflet-tooltip.lbl::before { display: none; }
+  .lbl .pill {
+    display: inline-flex; align-items: baseline; gap: 4px;
+    padding: 3px 7px 3px 6px; border-radius: 999px;
+    background: var(--pill-bg); color: var(--pill-fg);
+    border: 1px solid var(--pill-bd);
+    box-shadow: 0 1px 6px rgba(2, 6, 23, 0.22);
+    font-size: 11px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.35;
+  }
+  .lbl .sw { width: 6px; height: 6px; border-radius: 50%; flex: none; align-self: center; }
+  .lbl .t { font-size: 9.5px; font-weight: 700; color: var(--muted); letter-spacing: -0.1px; }
+  .lbl--open .pill { border-color: rgba(227, 25, 55, 0.42); }
+  .lbl--construction .pill { border-color: rgba(245, 158, 11, 0.55); }
+  .lbl--planned .pill { border-color: rgba(100, 116, 139, 0.42); }
+  .lbl--open .sw { background: var(--open); }
+  .lbl--construction .sw { background: var(--construction); }
+  .lbl--planned .sw { background: var(--planned); }
+  .lbl--planned .pill { opacity: 0.96; }
+  /* 축소 상태(대한민국 전체): 이름만 남기고 작게 — 더 많은 이름이 보이게 */
+  html[data-zoomband="far"] .lbl .t { display: none; }
+  html[data-zoomband="far"] .lbl .pill { font-size: 10px; padding: 2px 6px 2px 5px; gap: 3px; }
+  html[data-zoomband="far"] .lbl .sw { width: 5px; height: 5px; }
+  .lbl.lbl--off { opacity: 0 !important; pointer-events: none !important; }
+  .lbl.lbl--sel .pill { box-shadow: 0 0 0 2px var(--open), 0 3px 10px rgba(2, 6, 23, 0.3); }
+
+  /* ── 마커 ─────────────────────────────────────────────── */
+  .leaflet-div-icon.mk-wrap { background: transparent; border: 0; }
+  .mk { position: relative; display: block; width: 24px; height: 24px; }
+  .mk-dot {
+    position: absolute; left: 50%; top: 50%;
+    width: 14px; height: 14px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--c); border: 2.5px solid #fff;
+    box-shadow: 0 1px 5px rgba(2, 6, 23, 0.45);
+    transition: transform .12s ease;
+  }
+  html[data-theme="dark"] .mk-dot { border-color: #0b1220; }
+  .mk--open .mk-dot { --c: var(--open); }
+  .mk--construction .mk-dot { --c: var(--construction); }
+  .mk--planned .mk-dot { --c: var(--planned); width: 12px; height: 12px; border-width: 2px; }
+  .mk--merged .mk-dot::after {
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    border: 1.5px dashed rgba(255, 255, 255, 0.95);
+    box-shadow: 0 0 0 1px rgba(2, 6, 23, 0.18);
+  }
+  .mk--sel .mk-dot { transform: translate(-50%, -50%) scale(1.45); box-shadow: 0 0 0 3px rgba(227, 25, 55, 0.35), 0 2px 8px rgba(2, 6, 23, 0.5); }
+
+  /* ── 오른쪽 컨트롤 ─────────────────────────────────────── */
+  .mapctl {
+    position: fixed; right: 10px; top: 50%; transform: translateY(-50%);
+    z-index: 900; display: flex; flex-direction: column; gap: 8px;
+  }
+  .ctl {
+    width: 40px; height: 40px; border-radius: 13px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    box-shadow: var(--shadow); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; font-family: inherit; line-height: 1;
+  }
+  .ctl:active { transform: scale(0.94); }
+  .ctl svg { width: 18px; height: 18px; }
+
+  /* ── 범례 ─────────────────────────────────────────────── */
+  .legend {
+    position: fixed; right: 10px; bottom: calc(var(--safe-bottom) + 26px);
+    z-index: 900; width: 158px; padding: 9px 10px;
+    font-size: 10.5px; pointer-events: auto;
+  }
+  .legend[hidden] { display: none; }
+  .legend h3 { margin: 0 0 6px; font-size: 10.5px; font-weight: 800; color: var(--muted); letter-spacing: 0.02em; }
+  .lg-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-weight: 700; }
+  .lg-row .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .lg-row .n { margin-left: auto; color: var(--muted); font-weight: 800; font-size: 10px; }
+  .legend .hint { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line);
+    color: var(--muted); font-weight: 600; font-size: 9.5px; line-height: 1.4; }
+
+  /* ── 하단 시트(상세 카드) ──────────────────────────────── */
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200;
+    background: var(--surface);
+    -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 34px rgba(15, 23, 42, 0.22);
+    max-height: 76vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 8px 14px calc(var(--safe-bottom) + 14px);
+    transform: translateY(102%);
+    transition: transform .26s cubic-bezier(.22,.7,.2,1);
+    will-change: transform;
+  }
+  .sheet.open { transform: translateY(0); }
+  .grab { width: 38px; height: 4px; border-radius: 99px; background: var(--line); margin: 0 auto 8px; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 22px; padding: 0 9px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 800; letter-spacing: -0.1px;
+  }
+  .badge .sw { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge--open { background: rgba(227, 25, 55, 0.12); color: var(--open); }
+  .badge--construction { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+  html[data-theme="dark"] .badge--construction { color: #fbbf24; }
+  .badge--planned { background: rgba(100, 116, 139, 0.16); color: var(--planned); }
+  html[data-theme="dark"] .badge--planned { color: #cbd5e1; }
+  .sheet-close {
+    margin-left: auto; width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--chip-bg); color: var(--text);
+    font-size: 13px; cursor: pointer;
+  }
+  .sheet h2 { margin: 9px 0 2px; font-size: 19px; font-weight: 850; letter-spacing: -0.6px; }
+  .sheet .sub { margin: 0; font-size: 12px; color: var(--muted); font-weight: 700; }
+
+  .dirs { display: flex; gap: 6px; margin: 11px 0 0; flex-wrap: wrap; }
+  .dir-btn {
+    border: 1px solid var(--line); background: var(--chip-bg); color: var(--text);
+    border-radius: 10px; padding: 7px 10px; font-size: 11.5px; font-weight: 800;
+    cursor: pointer; font-family: inherit; line-height: 1.2; text-align: left;
+  }
+  .dir-btn.on { background: var(--text); color: var(--bg); border-color: transparent; }
+  .dir-btn small { display: block; font-size: 9.5px; font-weight: 700; opacity: .7; margin-top: 2px; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 11px 0 0; }
+  .stat {
+    background: var(--chip-bg); border-radius: 12px; padding: 8px 9px;
+    border: 1px solid var(--line);
+  }
+  .stat strong { display: block; font-size: 15px; font-weight: 850; letter-spacing: -0.4px; }
+  .stat span { display: block; font-size: 9.5px; color: var(--muted); font-weight: 700; margin-top: 1px; }
+
+  .addr { display: flex; gap: 6px; margin: 11px 0 0; font-size: 12px; line-height: 1.45; font-weight: 650; }
+  .addr .pin { flex: none; opacity: .55; margin-top: 1px; }
+  .note { margin: 7px 0 0; font-size: 11px; color: var(--muted); font-weight: 650; line-height: 1.45; }
+
+  .actions { display: flex; gap: 7px; margin: 13px 0 0; }
+  .actions a {
+    flex: 1 1 0; min-width: 0;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 42px; border-radius: 12px; text-decoration: none;
+    font-size: 12.5px; font-weight: 800; letter-spacing: -0.2px;
+    border: 1px solid var(--line); background: var(--chip-bg); color: var(--text);
+  }
+  .actions a.primary { background: #03C75A; border-color: #03C75A; color: #fff; }
+  .actions a.kakao { background: #FEE500; border-color: #FEE500; color: #1a1a1a; }
+  .actions a.ghost { flex: 0 0 40px; font-size: 10px; }
+  .actions a:active { transform: scale(0.97); }
+  .src { margin: 10px 0 0; font-size: 9.5px; color: var(--muted); font-weight: 600; line-height: 1.5; }
+  .src a { color: inherit; }
+
+  /* ── 노선 패널 ─────────────────────────────────────────── */
+  .routelist {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1250;
+    background: var(--surface-solid);
+    border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 34px rgba(15, 23, 42, 0.25);
+    max-height: 72vh; display: flex; flex-direction: column;
+    transform: translateY(102%); transition: transform .26s cubic-bezier(.22,.7,.2,1);
+    padding: 8px 14px calc(var(--safe-bottom) + 12px);
+  }
+  .routelist.open { transform: translateY(0); }
+  .routelist h3 { margin: 4px 0 8px; font-size: 14px; font-weight: 850; letter-spacing: -0.3px; display: flex; align-items: center; }
+  .rl-close {
+    margin-left: auto; width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--chip-bg); color: var(--text);
+    font-size: 13px; cursor: pointer;
+  }
+  .rl-body { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .rl-item {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 11px 8px; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: var(--text); font-family: inherit;
+    font-size: 13px; font-weight: 750; text-align: left; cursor: pointer;
+  }
+  .rl-item:last-child { border-bottom: 0; }
+  .rl-item .cnt { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 800; }
+  .rl-item.on { color: var(--open); }
+  .rl-item.on .cnt { color: var(--open); }
+
+  .boot-error {
+    position: fixed; inset: auto 16px calc(var(--safe-bottom) + 16px);
+    z-index: 1600; padding: 14px 16px; border-radius: 14px;
+    background: var(--surface-solid); border: 1px solid var(--line);
+    box-shadow: var(--shadow); font-size: 13px; font-weight: 700; line-height: 1.5;
+  }
+  .boot-error[hidden] { display: none; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 90px);
+    transform: translate(-50%, 12px); z-index: 1500;
+    background: rgba(15, 23, 42, 0.92); color: #fff;
+    font-size: 12px; font-weight: 700; padding: 9px 14px; border-radius: 12px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    max-width: 86vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 360px) {
+    .legend { width: 146px; }
+    h1 { font-size: 14.5px; }
+  }
+  @media (min-width: 700px) {
+    .topbar { max-width: 560px; padding-left: 14px; padding-right: 14px; }
+    .results { margin-left: 0; margin-right: 0; }
+    .sheet, .routelist {
+      left: 50%; right: auto; width: 520px;
+      transform: translateX(-50%) translateY(102%);
+    }
+    .sheet.open, .routelist.open { transform: translateX(-50%) translateY(0); }
+    .sheet h2 { font-size: 21px; }
+  }
+  @media (min-height: 780px) and (min-width: 420px) {
+    .topbar { padding-left: 14px; padding-right: 14px; }
+    .head-card { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="대한민국 고속도로 테슬라 슈퍼차저 지도"></div>
+
+<header class="topbar">
+  <div class="card head-card">
+    <div class="head-row">
+      <div class="title-wrap">
+        <h1><span class="bolt">⚡</span>고속도로 슈퍼차저</h1>
+        <p id="summary">불러오는 중…</p>
+      </div>
+      <button id="themeBtn" class="icon-btn" aria-label="지도 테마 바꾸기" title="테마">◑</button>
+    </div>
+    <div class="search-row">
+      <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path></svg>
+      <input id="q" type="text" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="휴게소·노선 검색 (덕평, 경부…)" aria-label="휴게소 또는 노선 검색" />
+      <button id="qClear" aria-label="검색어 지우기" hidden>✕</button>
+    </div>
+    <div class="chips" id="chips">
+      <button class="chip chip--all chip--on" data-f="all">전체</button>
+      <button class="chip chip--open chip--on" data-f="open"><span class="sw"></span>운영 <b id="cntOpen">–</b></button>
+      <button class="chip chip--construction chip--on" data-f="construction"><span class="sw"></span>공사 <b id="cntCon">–</b></button>
+      <button class="chip chip--planned" data-f="planned"><span class="sw"></span>예정 <b id="cntPlan">–</b></button>
+      <button class="chip chip--route" id="routeChip" aria-label="노선별로 보기">노선별 ▾</button>
+    </div>
+  </div>
+  <div id="results" class="card results" role="listbox" aria-label="검색 결과" hidden></div>
+</header>
+
+<div class="mapctl">
+  <button class="ctl" id="fitBtn" aria-label="전체 보기" title="전체 보기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M16 3h3a2 2 0 0 1 2 2v3"></path><path d="M8 21H5a2 2 0 0 1-2-2v-3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+  </button>
+  <button class="ctl" id="legendBtn" aria-label="범례 보기" title="범례" aria-expanded="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10"></path><path d="M4 12h10"></path><path d="M4 18h10"></path><circle cx="18" cy="6" r="1.6" fill="currentColor" stroke="none"></circle><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"></circle><circle cx="18" cy="18" r="1.6" fill="currentColor" stroke="none"></circle></svg>
+  </button>
+</div>
+
+<aside class="card legend" id="legend" aria-label="범례">
+  <h3>범례 · 지점 수</h3>
+  <div class="lg-row"><span class="sw" style="background:var(--open)"></span>운영 중<span class="n" id="lgOpen">–</span></div>
+  <div class="lg-row"><span class="sw" style="background:var(--construction)"></span>공사 중<span class="n" id="lgCon">–</span></div>
+  <div class="lg-row"><span class="sw" style="background:var(--planned)"></span>설치 예정<span class="n" id="lgPlan">–</span></div>
+  <p class="hint">확대하면 같은 휴게소의 방향별 지점이 나뉘어 표시됩니다.<br>자료 supercharge.info · 2026-12-02</p>
+</aside>
+
+<section class="sheet" id="sheet" aria-live="polite" aria-label="지점 상세">
+  <div class="grab"></div>
+  <div id="sheetBody"></div>
+</section>
+
+<section class="routelist" id="routelist" aria-label="노선 선택">
+  <div class="grab"></div>
+  <h3>노선별로 보기<button class="rl-close" id="rlClose" aria-label="닫기">✕</button></h3>
+  <div class="rl-body" id="rlBody"></div>
+</section>
+
+<div class="boot-error" id="bootError" hidden>
+  지도 라이브러리를 불러오지 못했습니다. 인터넷에 연결된 상태에서 다시 열어 주세요.
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  if (typeof L === "undefined") {
+    var be = document.getElementById("bootError");
+    if (be) { be.hidden = false; }
+    return;
+  }
+
+  /* ── 데이터 ──────────────────────────────────────────────
+     좌표 출처: supercharge.info allSites (2026-12-02 조회)의 gps 값.
+     운영/공사/예정 지점 모두 충전기가 설치된(설치 예정) 실제 지점 좌표. */
+  var DATA = {"points":[{"id":"p6058","scId":6058,"name":"행담도휴게소","route":"서해안고속도로","dir":"모다아울렛 내","status":"open","stalls":8,"kw":"250kW / V3","opened":"2023-03-26","address":"충남 당진시 서해안고속도로 276","note":"휴게소 내 민간 부지(모다아울렛)","kwShort":"250kW","lat":36.94145,"lng":126.81037,"scUrl":"https://supercharge.info/map?siteID=6058"},{"id":"p9310","scId":9310,"name":"진영복합휴게소","route":"남해고속도로","dir":"부산 방향","status":"open","stalls":8,"kw":"250kW / V3","opened":"2024-12-02","address":"경남 김해시 하계로96번길 94-4","note":"민자 복합휴게소","kwShort":"250kW","lat":35.27766,"lng":128.71476,"scUrl":"https://supercharge.info/map?siteID=9310"},{"id":"p10046","scId":10046,"name":"가평휴게소","route":"서울양양고속도로","dir":"서울 방향","status":"open","stalls":3,"kw":"250kW / V4 포스트","opened":"2025-06-27","address":"경기 가평군 미사리로 544","note":"국내 첫 V4 포스트","kwShort":"250kW","lat":37.70084,"lng":127.54347,"scUrl":"https://supercharge.info/map?siteID=10046"},{"id":"p10045","scId":10045,"name":"가평휴게소","route":"서울양양고속도로","dir":"춘천 방향","status":"open","stalls":3,"kw":"250kW / V4 포스트","opened":"2025-06-27","address":"경기 가평군 미사리로540번길 51","note":"국내 첫 V4 포스트","kwShort":"250kW","lat":37.7027,"lng":127.54677,"scUrl":"https://supercharge.info/map?siteID=10045"},{"id":"p10830","scId":10830,"name":"평창휴게소","route":"영동고속도로","dir":"인천 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2025-12-30","address":"강원 평창군 탑거리길 63","note":"","kwShort":"325kW","lat":37.6097,"lng":128.46386,"scUrl":"https://supercharge.info/map?siteID=10830"},{"id":"p10825","scId":10825,"name":"탄천휴게소","route":"논산천안고속도로","dir":"논산·순천 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2025-12-31","address":"충남 공주시 논산천안고속도로 27","note":"","kwShort":"325kW","lat":36.32007,"lng":127.07077,"scUrl":"https://supercharge.info/map?siteID=10825"},{"id":"p10827","scId":10827,"name":"정안알밤휴게소","route":"논산천안고속도로","dir":"천안 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2025-12-31","address":"충남 공주시 논산천안고속도로 58","note":"","kwShort":"325kW","lat":36.56858,"lng":127.11425,"scUrl":"https://supercharge.info/map?siteID=10827"},{"id":"p10828","scId":10828,"name":"정안알밤휴게소","route":"논산천안고속도로","dir":"순천 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2026-01-16","address":"충남 공주시 논산천안고속도로 57","note":"","kwShort":"325kW","lat":36.57187,"lng":127.113,"scUrl":"https://supercharge.info/map?siteID=10828"},{"id":"p10826","scId":10826,"name":"이인휴게소","route":"논산천안고속도로","dir":"천안 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2026-01-16","address":"충남 공주시 논산천안고속도로 32","note":"","kwShort":"325kW","lat":36.35195,"lng":127.06893,"scUrl":"https://supercharge.info/map?siteID=10826"},{"id":"p10834","scId":10834,"name":"시흥하늘휴게소","route":"수도권제1순환고속도로","dir":"일산 방향","status":"open","stalls":4,"kw":"250kW / V4","opened":"2026-07-06","address":"경기 시흥시 수도권제1순환고속도로 105-1","note":"상공형 휴게소","kwShort":"250kW","lat":37.38439,"lng":126.85675,"scUrl":"https://supercharge.info/map?siteID=10834"},{"id":"p10835","scId":10835,"name":"시흥하늘휴게소","route":"수도권제1순환고속도로","dir":"판교 방향","status":"open","stalls":9,"kw":"250kW / V4","opened":"2026-07-15","address":"경기 시흥시 수도권제1순환고속도로 106","note":"제3주차장, 상공형 휴게소","kwShort":"250kW","lat":37.38319,"lng":126.85497,"scUrl":"https://supercharge.info/map?siteID=10835"},{"id":"p12161","scId":12161,"name":"고양휴게소","route":"평택파주고속도로","dir":"서울 방향","status":"open","stalls":8,"kw":"250kW / V4","opened":"2026-10-15","address":"경기 고양시 덕양구 수원문산고속도로 51","note":"","kwShort":"250kW","lat":37.63167,"lng":126.84973,"scUrl":"https://supercharge.info/map?siteID=12161"},{"id":"p12162","scId":12162,"name":"고양휴게소","route":"평택파주고속도로","dir":"문산 방향","status":"open","stalls":8,"kw":"250kW / V4","opened":"2026-10-15","address":"경기 고양시 덕양구 수원문산고속도로 52","note":"GS칼텍스 2기 별도","kwShort":"250kW","lat":37.63117,"lng":126.85186,"scUrl":"https://supercharge.info/map?siteID=12162"},{"id":"p11527","scId":11527,"name":"덕평자연휴게소","route":"영동고속도로","dir":"인천 방향","status":"open","stalls":8,"kw":"500kW / V4 캐비닛","opened":"2026-11-27","address":"경기 이천시 덕이로154번길 287-76","note":"국내 첫 V4 캐비닛","kwShort":"500kW","lat":37.2415,"lng":127.391,"scUrl":"https://supercharge.info/map?siteID=11527"},{"id":"p11528","scId":11528,"name":"덕평자연휴게소","route":"영동고속도로","dir":"강릉 방향","status":"open","stalls":8,"kw":"500kW / V4 캐비닛","opened":"2026-11-27","address":"경기 이천시 마장면 각평리 산21-3","note":"국내 첫 V4 캐비닛","kwShort":"500kW","lat":37.24257,"lng":127.39025,"scUrl":"https://supercharge.info/map?siteID=11528"},{"id":"p11530","scId":11530,"name":"마장휴게소","route":"중부고속도로","dir":"하남 방향","status":"construction","stalls":8,"kw":"325kW / V4 (계획)","opened":"","address":"경기 이천시 중부고속도로 82","note":"공사 중, 개장일 미정","kwShort":"325kW","lat":37.26346,"lng":127.40777,"scUrl":"https://supercharge.info/map?siteID=11530"},{"id":"p11529","scId":11529,"name":"마장휴게소","route":"중부고속도로","dir":"통영 방향","status":"construction","stalls":8,"kw":"325kW / V4 (계획)","opened":"","address":"경기 이천시 중부고속도로 82","note":"공사 중, 개장일 미정","kwShort":"325kW","lat":37.26632,"lng":127.40458,"scUrl":"https://supercharge.info/map?siteID=11529"},{"id":"p12240","scId":12240,"name":"곡성휴게소","route":"호남고속도로","dir":"순천 방향","status":"construction","stalls":4,"kw":"V4 (계획)","opened":"","address":"전남 곡성군 호남고속도로","note":"공사 중, 개장일 미정","kwShort":"325kW","lat":35.25866,"lng":127.15051,"scUrl":"https://supercharge.info/map?siteID=12240"},{"id":"p12239","scId":12239,"name":"서울만남의광장휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 73-71 양재대로12길)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.46049,"lng":127.04213,"scUrl":"https://supercharge.info/map?siteID=12239"},{"id":"p12247","scId":12247,"name":"죽암휴게소","route":"경부고속도로","dir":"서울 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 서울 방향 (지번 죽전)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.49748,"lng":127.43024,"scUrl":"https://supercharge.info/map?siteID=12247"},{"id":"p12252","scId":12252,"name":"칠곡휴게소","route":"경부고속도로","dir":"서울 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 서울 방향 (지번 149 아곡리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.01265,"lng":128.43053,"scUrl":"https://supercharge.info/map?siteID=12252"},{"id":"p12253","scId":12253,"name":"칠곡휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 3-5 반계리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.01981,"lng":128.4289,"scUrl":"https://supercharge.info/map?siteID=12253"},{"id":"p12254","scId":12254,"name":"건천휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 77 경부고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.83024,"lng":129.10962,"scUrl":"https://supercharge.info/map?siteID=12254"},{"id":"p12256","scId":12256,"name":"경주휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 59-1 경부고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.72484,"lng":129.19286,"scUrl":"https://supercharge.info/map?siteID=12256"},{"id":"p12238","scId":12238,"name":"용인휴게소","route":"영동고속도로","dir":"인천 방향","status":"planned","stalls":5,"kw":"V4 (계획)","opened":"","address":"영동고속도로 인천 방향 (지번 76-2 고림동)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.24814,"lng":127.23804,"scUrl":"https://supercharge.info/map?siteID=12238"},{"id":"p12236","scId":12236,"name":"강릉대관령휴게소","route":"영동고속도로","dir":"인천 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"영동고속도로 인천 방향 (지번 231 영동고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.75944,"lng":128.80596,"scUrl":"https://supercharge.info/map?siteID=12236"},{"id":"p12237","scId":12237,"name":"치악휴게소","route":"중앙고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"중앙고속도로 부산 방향 (지번 920-7 금창리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.25433,"lng":128.04886,"scUrl":"https://supercharge.info/map?siteID=12237"},{"id":"p12257","scId":12257,"name":"안동휴게소","route":"중앙고속도로","dir":"부산 방향","status":"planned","stalls":5,"kw":"V4 (계획)","opened":"","address":"중앙고속도로 부산 방향 (지번 547 계평리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.55302,"lng":128.64221,"scUrl":"https://supercharge.info/map?siteID=12257"},{"id":"p12242","scId":12242,"name":"군산휴게소","route":"서해안고속도로","dir":"목포 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서해안고속도로 목포 방향 (지번 141 서해안고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.98063,"lng":126.82953,"scUrl":"https://supercharge.info/map?siteID=12242"},{"id":"p12241","scId":12241,"name":"덕유산휴게소","route":"통영대전고속도로","dir":"대전 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"통영대전고속도로 대전 방향 (지번 471 공진리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.81708,"lng":127.64573,"scUrl":"https://supercharge.info/map?siteID=12241"},{"id":"p12249","scId":12249,"name":"화서휴게소","route":"서산영덕고속도로","dir":"영덕 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 영덕 방향 (지번 51-25 터골길)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.44423,"lng":127.92324,"scUrl":"https://supercharge.info/map?siteID=12249"},{"id":"p12258","scId":12258,"name":"점곡휴게소","route":"서산영덕고속도로","dir":"상주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 상주 방향 (지번 1656-44 의성기란로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.41932,"lng":128.81811,"scUrl":"https://supercharge.info/map?siteID=12258"},{"id":"p12251","scId":12251,"name":"상주휴게소","route":"서산영덕고속도로","dir":"영덕 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 영덕 방향 (지번 2389-46 선상서로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.37371,"lng":128.18201,"scUrl":"https://supercharge.info/map?siteID=12251"},{"id":"p12250","scId":12250,"name":"상주휴게소","route":"서산영덕고속도로","dir":"청주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 청주 방향 (지번 2443-28 선상서로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.37471,"lng":128.18069,"scUrl":"https://supercharge.info/map?siteID=12250"},{"id":"p12245","scId":12245,"name":"청양휴게소","route":"서천공주고속도로","dir":"서천 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 서천 방향 (지번 107 대평리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.3989,"lng":126.99097,"scUrl":"https://supercharge.info/map?siteID=12245"},{"id":"p12246","scId":12246,"name":"청양휴게소","route":"서천공주고속도로","dir":"공주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 공주 방향 (지번 대평리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.39915,"lng":126.99241,"scUrl":"https://supercharge.info/map?siteID=12246"},{"id":"p12243","scId":12243,"name":"부여백제휴게소","route":"서천공주고속도로","dir":"공주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 공주 방향 (지번 26 서천공주고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.2589,"lng":126.80024,"scUrl":"https://supercharge.info/map?siteID=12243"},{"id":"p12244","scId":12244,"name":"부여백제휴게소","route":"서천공주고속도로","dir":"서천 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 서천 방향 (지번 25 서천공주고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.25706,"lng":126.79629,"scUrl":"https://supercharge.info/map?siteID=12244"}],"routes":["경부고속도로","남해고속도로","논산천안고속도로","서산영덕고속도로","서울양양고속도로","서천공주고속도로","서해안고속도로","수도권제1순환고속도로","영동고속도로","중부고속도로","중앙고속도로","통영대전고속도로","평택파주고속도로","호남고속도로"]};
+
+  var META = {
+    open:         { label: "운영 중",   color: "#E31937" },
+    construction: { label: "공사 중",   color: "#F59E0B" },
+    planned:      { label: "설치 예정", color: "#64748B" }
+  };
+  var ORDER = { open: 0, construction: 1, planned: 2 };
+  var GROUP_ZOOM = 10;                 /* 이 배율보다 축소되면 같은 휴게소는 한 마커로 묶음 */
+  var KOREA_BOUNDS = [[34.32, 125.30], [38.48, 129.55]];
+  var HOME_VIEW = { center: [36.05, 127.55], zoom: 7 };
+
+  var points = DATA.points;
+  var routes = DATA.routes;
+
+  /* ── DOM ─────────────────────────────────────────────── */
+  var $ = function (id) { return document.getElementById(id); };
+  var elSummary = $("summary"), elQ = $("q"), elQClear = $("qClear"), elResults = $("results");
+  var elSheet = $("sheet"), elSheetBody = $("sheetBody"), elLegend = $("legend");
+  var elRouteList = $("routelist"), elRlBody = $("rlBody"), elRouteChip = $("routeChip");
+  var elToast = $("toast");
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function norm(s) { return String(s == null ? "" : s).toLowerCase().replace(/\s+/g, "").replace(/[·,\-()]/g, ""); }
+  function shortRoute(r) { return String(r).replace("고속도로", "").replace("(수원문산)", ""); }
+  function shortDir(d) { return String(d).replace(/\s*방향$/, ""); }
+  function fmtDate(d) {
+    if (!d) return "미정";
+    var p = d.split("-");
+    return p[0] + "." + p[1] + "." + p[2];
+  }
+
+  /* ── 그룹(같은 휴게소) ────────────────────────────────── */
+  var groups = {}, groupList = [];
+  points.forEach(function (p) {
+    p.groupKey = p.name + "|" + p.route;
+    if (!groups[p.groupKey]) {
+      groups[p.groupKey] = { key: p.groupKey, name: p.name, route: p.route, points: [], status: p.status };
+      groupList.push(groups[p.groupKey]);
+    }
+    groups[p.groupKey].points.push(p);
+  });
+  groupList.forEach(function (g) {
+    g.points.sort(function (a, b) { return (b.stalls - a.stalls) || (a.dir > b.dir ? 1 : -1); });
+    g.status = g.points[0].status;
+  });
+
+  /* ── 상태 ────────────────────────────────────────────── */
+  var state = {
+    status: { open: true, construction: true, planned: false },
+    route: null,
+    q: "",
+    selectedId: null
+  };
+
+  /* ── 지도 ────────────────────────────────────────────── */
+  var map = L.map("map", {
+    zoomControl: false,
+    attributionControl: true,
+    minZoom: 6,
+    maxZoom: 19,
+    zoomSnap: 0.5,
+    wheelPxPerZoomLevel: 90
+  });
+
+  var baseLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  function setTheme(t) {
+    document.documentElement.setAttribute("data-theme", t);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) { meta.setAttribute("content", t === "dark" ? "#0b1220" : "#f7f8fa"); }
+    try { localStorage.setItem("scTheme", t); } catch (e) {}
+  }
+
+  var savedTheme = null;
+  try { savedTheme = localStorage.getItem("scTheme"); } catch (e) {}
+  var prefersDark = false;
+  try { prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) {}
+  setTheme(savedTheme || (prefersDark ? "dark" : "light"));
+
+  var tileErrorShown = false;
+  map.on("tileerror", function () {
+    if (tileErrorShown) return;
+    tileErrorShown = true;
+    toast("지도 배경을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요. (지점 표시는 그대로 보입니다)");
+  });
+
+  map.setView(HOME_VIEW.center, HOME_VIEW.zoom, { animate: false });
+  L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 90 }).addTo(map);
+
+  /* ── 마커 & 라벨 ─────────────────────────────────────── */
+  function icon(status, merged) {
+    var cls = "mk mk--" + status + (merged ? " mk--merged" : "");
+    return L.divIcon({
+      className: "mk-wrap",
+      html: '<span class="' + cls + '"><span class="mk-dot"></span></span>',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+  }
+
+  points.forEach(function (p) {
+    p.marker = L.marker([p.lat, p.lng], {
+      icon: icon(p.status, false),
+      keyboard: true,
+      title: p.name + " (" + p.dir + ")",
+      riseOnHover: true
+    });
+    p.marker.on("click", function () { openCard(p, p._merged && p._merged.length ? p._merged : null); });
+    p.tooltip = L.tooltip({
+      permanent: true,
+      direction: "auto",
+      offset: [11, 0],
+      opacity: 1,
+      interactive: true,
+      bubblingMouseEvents: false,
+      className: "lbl lbl--" + p.status
+    });
+    p.marker.bindTooltip(p.tooltip);
+    p.marker.addTo(map);
+    p.tooltip.on("click", function (ev) {
+      if (ev && ev.originalEvent) { L.DomEvent.stopPropagation(ev.originalEvent); }
+      openCard(p, p._merged && p._merged.length ? p._merged : null);
+    });
+  });
+
+  function labelHtml(p, merged) {
+    var total = 0;
+    merged.forEach(function (x) { total += x.stalls; });
+    var tag;
+    if (merged.length > 1) {
+      tag = "양방향 " + total + "기";
+    } else {
+      tag = shortDir(p.dir) + " · " + p.stalls + "기";
+    }
+    return '<span class="pill"><span class="sw"></span>' + esc(p.name) +
+           '<span class="t">' + esc(tag) + "</span></span>";
+  }
+
+  function applyLabel(p, merged) {
+    var html = labelHtml(p, merged);
+    var key = merged.length + "|" + merged.map(function (x) { return x.id; }).join(",");
+    if (p._lblKey === key && p._lblHtml === html) return;
+    p._lblKey = key;
+    p._lblHtml = html;
+    p.tooltip.setContent(html);
+    var el = p.tooltip.getElement();
+    if (el) { p.tipEl = el; }
+  }
+
+  /* ── 라벨 겹침 정리 ──────────────────────────────────── */
+  function rectOf(el, base) {
+    var r = el.getBoundingClientRect();
+    return {
+      x1: r.left - base.left, y1: r.top - base.top,
+      x2: r.right - base.left, y2: r.bottom - base.top,
+      w: r.width, h: r.height
+    };
+  }
+  function hit(a, b, pad) {
+    return !(a.x2 + pad < b.x1 || b.x2 + pad < a.x1 || a.y2 + pad < b.y1 || b.y2 + pad < a.y1);
+  }
+
+  var declutterPending = false;
+  function scheduleDeclutter() {
+    if (declutterPending) return;
+    declutterPending = true;
+    window.requestAnimationFrame(function () {
+      declutterPending = false;
+      declutter();
+    });
+  }
+
+  function reservedRects(base) {
+    var out = [];
+    var sels = [".head-card", ".mapctl", "#legend"];
+    sels.forEach(function (sel) {
+      var el = document.querySelector(sel);
+      if (!el || el.hasAttribute("hidden")) return;
+      var cs = window.getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return;
+      out.push({ x1: r.left - base.left - 2, y1: r.top - base.top - 2, x2: r.right - base.left + 2, y2: r.bottom - base.top + 2 });
+    });
+    return out;
+  }
+
+  function declutter() {
+    var container = map.getContainer();
+    var base = container.getBoundingClientRect();
+    var visible = [];
+    points.forEach(function (p) {
+      if (!p.marker || !map.hasLayer(p.marker)) return;
+      var el = p.tooltip.getElement();   /* 마커를 다시 올리면 툴팁 엘리먼트도 새로 생기므로 매번 갱신 */
+      if (!el) return;
+      p.tipEl = el;
+      visible.push(p);
+    });
+    visible.sort(function (a, b) {
+      var oa = ORDER[a.status], ob = ORDER[b.status];
+      if (oa !== ob) return oa - ob;
+      var la = (a._merged || []).length, lb = (b._merged || []).length;
+      if (la !== lb) return lb - la;
+      return b.stalls - a.stalls;
+    });
+
+    var placed = reservedRects(base);
+    visible.forEach(function (p) {
+      var el = p.tipEl;
+      var r = rectOf(el, base);
+      var out = (r.x2 < -8 || r.x1 > base.width + 8 || r.y2 < -8 || r.y1 > base.height + 8);
+      var clash = false;
+      if (!out) {
+        for (var i = 0; i < placed.length; i++) {
+          if (hit(r, placed[i], 3)) { clash = true; break; }
+        }
+      }
+      if (out || clash) {
+        if (el.className.indexOf("lbl--off") === -1) { el.className += " lbl--off"; }
+      } else {
+        el.className = el.className.replace(/\s*lbl--off/g, "");
+        placed.push(r);
+      }
+    });
+  }
+
+  /* ── 표시 동기화 ─────────────────────────────────────── */
+  function matchesQuery(p, q) {
+    if (!q) return true;
+    var hay = norm(p.name) + "|" + norm(p.route) + "|" + norm(p.dir) + "|" +
+              norm(p.address) + "|" + norm(p.kw) + "|" + norm(shortRoute(p.route));
+    return hay.indexOf(q) !== -1;
+  }
+
+  function updateZoomBand() {
+    var z = map.getZoom();
+    var band = z <= 8.5 ? "far" : (z < 11 ? "mid" : "near");
+    document.documentElement.setAttribute("data-zoomband", band);
+  }
+
+  function sync() {
+    updateZoomBand();
+    var q = norm(state.q);
+    var zoom = map.getZoom();
+    var allowed = {};
+    points.forEach(function (p) {
+      allowed[p.id] = !!state.status[p.status] &&
+        (!state.route || p.route === state.route) &&
+        matchesQuery(p, q);
+    });
+
+    var show = {};
+    groupList.forEach(function (g) {
+      var ps = g.points.filter(function (p) { return allowed[p.id]; });
+      if (!ps.length) return;
+      if (zoom < GROUP_ZOOM && g.points.length > 1) {
+        show[ps[0].id] = ps;                       /* 대표 마커 하나로 묶음 */
+      } else {
+        ps.forEach(function (p) { show[p.id] = [p]; });
+      }
+    });
+
+    points.forEach(function (p) {
+      var mk = p.marker;
+      var on = !!show[p.id];
+      if (on) {
+        if (!map.hasLayer(mk)) { mk.addTo(map); }
+        p._merged = show[p.id];
+        if (p._mergedLen !== show[p.id].length) {
+          p._mergedLen = show[p.id].length;
+          mk.setIcon(icon(p.status, show[p.id].length > 1));
+        }
+        applyLabel(p, show[p.id]);
+      } else if (map.hasLayer(mk)) {
+        map.removeLayer(mk);
+        p._merged = null;
+        p._mergedLen = 0;
+      }
+    });
+
+    scheduleDeclutter();
+    updateChips();
+  }
+
+  /* ── 상단 요약/칩 ────────────────────────────────────── */
+  function countStatus(st) {
+    var n = 0;
+    points.forEach(function (p) { if (p.status === st) n++; });
+    return n;
+  }
+  function countGroups(st) {
+    var seen = {}, n = 0;
+    points.forEach(function (p) {
+      if (p.status !== st || seen[p.groupKey]) return;
+      seen[p.groupKey] = 1; n++;
+    });
+    return n;
+  }
+
+  function initCounts() {
+    var o = countStatus("open"), c = countStatus("construction"), pl = countStatus("planned");
+    $("cntOpen").textContent = o;
+    $("cntCon").textContent = c;
+    $("cntPlan").textContent = pl;
+    $("lgOpen").textContent = o + "지점 · " + countGroups("open") + "곳";
+    $("lgCon").textContent = c + "지점 · " + countGroups("construction") + "곳";
+    $("lgPlan").textContent = pl + "지점 · " + countGroups("planned") + "곳";
+    elSummary.textContent = "운영 " + countGroups("open") + "곳·" + o + "지점 · 공사 " +
+      countGroups("construction") + "곳 · 예정 " + pl + "곳";
+  }
+
+  function updateChips() {
+    var chips = document.querySelectorAll(".chip[data-f]");
+    Array.prototype.forEach.call(chips, function (ch) {
+      var f = ch.getAttribute("data-f");
+      var on;
+      if (f === "all") {
+        on = state.status.open && state.status.construction && state.status.planned;
+      } else {
+        on = !!state.status[f];
+      }
+      ch.classList.toggle("chip--on", on);
+    });
+    if (state.route) {
+      elRouteChip.classList.add("active");
+      elRouteChip.textContent = shortRoute(state.route) + " \u25be";
+    } else {
+      elRouteChip.classList.remove("active");
+      elRouteChip.textContent = "노선별 ▾";
+    }
+  }
+
+  initCounts();
+
+  document.getElementById("chips").addEventListener("click", function (e) {
+    var btn = e.target.closest(".chip[data-f]");
+    if (!btn) return;
+    var f = btn.getAttribute("data-f");
+    if (f === "all") {
+      state.status.open = true;
+      state.status.construction = true;
+      state.status.planned = true;
+    } else {
+      state.status[f] = !state.status[f];
+      if (!state.status.open && !state.status.construction && !state.status.planned) {
+        state.status.open = true;
+      }
+    }
+    sync();
+  });
+
+  elRouteChip.addEventListener("click", function () {
+    openRouteList();
+  });
+
+  /* ── 노선 패널 ───────────────────────────────────────── */
+  function routeCounts() {
+    var m = {};
+    points.forEach(function (p) { m[p.route] = (m[p.route] || 0) + 1; });
+    return m;
+  }
+  function openRouteList() {
+    var counts = routeCounts();
+    var html = '<button class="rl-item' + (state.route ? "" : " on") + '" data-route="">' +
+               '<span>전체 노선</span><span class="cnt">' + points.length + "지점</span></button>";
+    routes.forEach(function (r) {
+      html += '<button class="rl-item' + (state.route === r ? " on" : "") + '" data-route="' + esc(r) + '">' +
+              "<span>" + esc(r) + '</span><span class="cnt">' + counts[r] + "지점</span></button>";
+    });
+    elRlBody.innerHTML = html;
+    elRouteList.classList.add("open");
+  }
+  function closeRouteList() { elRouteList.classList.remove("open"); }
+  document.getElementById("rlClose").addEventListener("click", closeRouteList);
+
+  elRlBody.addEventListener("click", function (e) {
+    var btn = e.target.closest(".rl-item");
+    if (!btn) return;
+    var r = btn.getAttribute("data-route");
+    state.route = r || null;
+    closeRouteList();
+    sync();
+    if (r) { fitVisible(); }
+  });
+
+  /* ── 검색 ────────────────────────────────────────────── */
+  function searchList(q) {
+    var nq = norm(q);
+    if (!nq) return [];
+    var out = [];
+    points.forEach(function (p) {
+      if (!state.status[p.status]) return;
+      if (!matchesQuery(p, nq)) return;
+      var score = 0;
+      if (norm(p.name).indexOf(nq) === 0) score += 4;
+      else if (norm(p.name).indexOf(nq) !== -1) score += 3;
+      else if (norm(shortRoute(p.route)).indexOf(nq) !== -1) score += 2;
+      else score += 1;
+      score += (3 - ORDER[p.status]) * 0.1;
+      score += p.stalls / 1000;
+      out.push({ p: p, s: score });
+    });
+    out.sort(function (a, b) { return b.s - a.s; });
+    return out.slice(0, 12).map(function (x) { return x.p; });
+  }
+
+  function renderResults() {
+    var q = state.q;
+    if (!norm(q)) { elResults.hidden = true; elResults.innerHTML = ""; return; }
+    var hits = searchList(q);
+    if (!hits.length) {
+      elResults.innerHTML = '<div class="r-empty">일치하는 휴게소가 없습니다.<br>' +
+        (state.status.planned ? "" : "‘설치 예정’을 켜면 예정 지점도 검색됩니다.") + "</div>";
+      elResults.hidden = false;
+      return;
+    }
+    var html = "";
+    hits.forEach(function (p) {
+      html += '<button class="r-item" data-id="' + p.id + '" role="option">' +
+        '<span class="r-dot" style="background:' + META[p.status].color + '"></span>' +
+        '<span class="r-main"><span class="r-name">' + esc(p.name) + "</span>" +
+        '<span class="r-sub">' + esc(p.route) + " · " + esc(p.dir) + " · " + p.stalls + "기 " +
+        esc(p.kwShort || p.kw.split("/")[0].trim()) + "</span></span></button>";
+    });
+    elResults.innerHTML = html;
+    elResults.hidden = false;
+  }
+
+  elResults.addEventListener("click", function (e) {
+    var btn = e.target.closest(".r-item");
+    if (!btn) return;
+    var p = byId(btn.getAttribute("data-id"));
+    if (p) { focusPoint(p); }
+  });
+
+  function byId(id) {
+    for (var i = 0; i < points.length; i++) { if (points[i].id === id) return points[i]; }
+    return null;
+  }
+
+  var qTimer = null;
+  elQ.addEventListener("input", function () {
+    state.q = elQ.value;
+    elQClear.hidden = !elQ.value;
+    if (qTimer) { window.clearTimeout(qTimer); }
+    qTimer = window.setTimeout(function () {
+      renderResults();
+      sync();
+    }, 120);
+  });
+  elQ.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      var hits = searchList(elQ.value);
+      if (hits.length) { focusPoint(hits[0]); }
+    } else if (e.key === "Escape") {
+      clearSearch();
+    }
+  });
+  function clearSearch() {
+    elQ.value = "";
+    state.q = "";
+    elQClear.hidden = true;
+    elResults.hidden = true;
+    elResults.innerHTML = "";
+    elQ.blur();
+    sync();
+  }
+  elQClear.addEventListener("click", clearSearch);
+
+  /* ── 선택/이동 ───────────────────────────────────────── */
+  function markSelected(p) {
+    points.forEach(function (x) {
+      var el = x.marker ? x.marker.getElement() : null;
+      if (el) {
+        if (x === p) { el.classList.add("mk--sel"); }
+        else { el.classList.remove("mk--sel"); }
+      }
+      var tip = x.tooltip ? x.tooltip.getElement() : null;
+      if (tip) {
+        x.tipEl = tip;
+        var cls = tip.className.replace(/\s*lbl--sel/g, "");
+        if (x === p) { cls = cls.replace(/\s*lbl--off/g, "") + " lbl--sel"; }
+        tip.className = cls;
+      }
+    });
+  }
+
+  function focusPoint(p) {
+    state.selectedId = p.id;
+    if (!state.status[p.status]) { state.status[p.status] = true; sync(); }
+    var zoom = Math.max(map.getZoom(), 12);
+    map.setView([p.lat, p.lng], zoom, { animate: true });
+    window.setTimeout(function () {
+      openCard(p, null);
+      markSelected(p);
+      scheduleDeclutter();
+    }, 300);
+    elResults.hidden = true;
+  }
+
+  /* ── 상세 카드 ───────────────────────────────────────── */
+  function dirButtons(group, sel) {
+    if (group.points.length < 2) return "";
+    var html = '<div class="dirs">';
+    group.points.forEach(function (x) {
+      html += '<button class="dir-btn' + (x.id === sel.id ? " on" : "") + '" data-pid="' + x.id + '">' +
+        esc(x.dir) + "<small>" + x.stalls + "기 · " + esc(x.kw.split("/")[0].trim()) + "</small></button>";
+    });
+    html += "</div>";
+    return html;
+  }
+
+  function openCard(p, merged) {
+    state.selectedId = p.id;
+    var group = groups[p.groupKey];
+    var dirsHtml = dirButtons(group, p);
+    var st = META[p.status];
+    var poweredRaw = p.kwShort || p.kw.split("/")[0].trim();
+    var openedTxt = p.status === "open" ? fmtDate(p.opened) : "미정";
+
+    var sibling = "";
+    if (group.points.length > 1) {
+      var others = group.points.filter(function (x) { return x.id !== p.id; });
+      if (p.status === "open" && others.length) {
+        var other = others[0];
+        sibling = '<p class="note">같은 휴게소 ' + esc(other.dir) + "에도 운영 중 (" + other.stalls + "기) · 위 버튼으로 전환</p>";
+      }
+    }
+
+    var naverQ = encodeURIComponent(p.name + " " + shortRoute(p.route));
+    var naver = "https://map.naver.com/p/search/" + naverQ;
+    var kakao = "https://map.kakao.com/link/map/" + encodeURIComponent(p.name) + "," + p.lat + "," + p.lng;
+
+    elSheetBody.innerHTML =
+      '<div class="sheet-head">' +
+        '<span class="badge badge--' + p.status + '"><span class="sw"></span>' + st.label + "</span>" +
+        '<button class="sheet-close" id="sheetClose" aria-label="닫기">✕</button>' +
+      "</div>" +
+      "<h2>" + esc(p.name) + "</h2>" +
+      '<p class="sub">' + esc(p.route) + " · " + esc(p.dir) + "</p>" +
+      dirsHtml +
+      '<div class="stats">' +
+        '<div class="stat"><strong>' + p.stalls + "기</strong><span>충전기</span></div>" +
+        '<div class="stat"><strong>' + esc(poweredRaw) + "</strong><span>" +
+          (p.status === "open" ? "최대 출력" : "출력(계획값)") + "</span></div>" +
+        '<div class="stat"><strong style="font-size:13px">' + esc(openedTxt) + "</strong><span>개소일</span></div>" +
+      "</div>" +
+      '<p class="addr"><span class="pin">📍</span><span>' + esc(p.address) + "</span></p>" +
+      (p.note ? '<p class="note">' + esc(p.note) + "</p>" : "") +
+      sibling +
+      '<div class="actions">' +
+        '<a class="primary" href="' + naver + '" target="_blank" rel="noopener">네이버지도</a>' +
+        '<a class="kakao" href="' + kakao + '" target="_blank" rel="noopener">카카오맵</a>' +
+        '<a class="ghost" href="' + p.scUrl + '" target="_blank" rel="noopener" aria-label="supercharge.info에서 보기">i</a>' +
+      "</div>" +
+      '<p class="src">좌표 ' + p.lat.toFixed(5) + ", " + p.lng.toFixed(5) +
+        " · 좌표·상태 출처 " + '<a href="' + p.scUrl + '" target="_blank" rel="noopener">supercharge.info</a>' +
+        " (2026-12-02 조회)" +
+        (p.status === "open" ? "" : " · 출력은 V4 공칭 계획값") + "</p>";
+
+    var closeBtn = document.getElementById("sheetClose");
+    if (closeBtn) { closeBtn.addEventListener("click", closeCard); }
+    Array.prototype.forEach.call(elSheetBody.querySelectorAll(".dir-btn"), function (b) {
+      b.addEventListener("click", function () {
+        var x = byId(b.getAttribute("data-pid"));
+        if (x) {
+          openCard(x, null);
+          if (map.getZoom() < GROUP_ZOOM) { map.setView([x.lat, x.lng], GROUP_ZOOM + 0.5); }
+          else { map.panTo([x.lat, x.lng]); }
+          window.setTimeout(function () { markSelected(x); }, 320);
+        }
+      });
+    });
+
+    elSheet.classList.add("open");
+    elSheet.scrollTop = 0;
+    markSelected(p);
+    window.setTimeout(function () { ensureVisible(p); }, 330);
+  }
+
+  function ensureVisible(p) {
+    if (!elSheet.classList.contains("open")) return;
+    var headBottom = document.querySelector(".head-card").getBoundingClientRect().bottom;
+    var sheetTop = elSheet.getBoundingClientRect().top;
+    var top = headBottom + 24, bottom = sheetTop - 34;
+    if (bottom - top < 60) return;
+    var pt = map.latLngToContainerPoint([p.lat, p.lng]);
+    var dy = 0;
+    if (pt.y > bottom) { dy = pt.y - bottom; }
+    else if (pt.y < top) { dy = pt.y - top; }
+    if (Math.abs(dy) > 6) { map.panBy([0, dy], { animate: true }); }
+  }
+
+  function closeCard() {
+    elSheet.classList.remove("open");
+    state.selectedId = null;
+    markSelected(null);
+  }
+
+  map.on("click", function () {
+    closeCard();
+    if (!elResults.hidden && norm(elQ.value)) { elResults.hidden = true; }
+    closeRouteList();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeCard(); closeRouteList(); }
+  });
+
+  /* ── 전체 보기 / 범례 / 테마 ─────────────────────────── */
+  var FIT_PAD = { paddingTopLeft: [26, 168], paddingBottomRight: [26, 118] };
+  function fitVisible() {
+    var pts = points.filter(function (p) { return map.hasLayer(p.marker); });
+    if (!pts.length) {
+      map.fitBounds(KOREA_BOUNDS, { paddingTopLeft: FIT_PAD.paddingTopLeft, paddingBottomRight: FIT_PAD.paddingBottomRight, maxZoom: 9 });
+      return;
+    }
+    var b = L.latLngBounds(pts.map(function (p) { return [p.lat, p.lng]; }));
+    map.fitBounds(b.pad(0.14), {
+      paddingTopLeft: FIT_PAD.paddingTopLeft,
+      paddingBottomRight: FIT_PAD.paddingBottomRight,
+      maxZoom: 11
+    });
+  }
+
+  $("fitBtn").addEventListener("click", function () {
+    closeCard();
+    if (!state.status.open && !state.status.construction && !state.status.planned) {
+      state.status.open = true;
+      sync();
+    }
+    fitVisible();
+  });
+
+  $("legendBtn").addEventListener("click", function () {
+    elLegend.hidden = !elLegend.hidden;
+    this.setAttribute("aria-expanded", elLegend.hidden ? "false" : "true");
+  });
+
+  $("themeBtn").addEventListener("click", function () {
+    setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+
+  /* ── 알림 ────────────────────────────────────────────── */
+  var toastTimer = null;
+  function toast(msg) {
+    elToast.textContent = msg;
+    elToast.classList.add("show");
+    if (toastTimer) { window.clearTimeout(toastTimer); }
+    toastTimer = window.setTimeout(function () { elToast.classList.remove("show"); }, 4200);
+  }
+
+  /* ── 지도 이벤트 ─────────────────────────────────────── */
+  map.on("zoomend", sync);
+  map.on("moveend", scheduleDeclutter);
+  map.on("resize", function () { sync(); scheduleDeclutter(); });
+  window.addEventListener("orientationchange", function () {
+    window.setTimeout(function () { map.invalidateSize(); sync(); }, 260);
+  });
+
+  /* ── 첫 화면 ─────────────────────────────────────────── */
+  sync();
+  map.fitBounds(KOREA_BOUNDS, {
+    paddingTopLeft: [20, 160],
+    paddingBottomRight: [20, 96],
+    animate: false
+  });
+  window.setTimeout(function () { scheduleDeclutter(); }, 300);
+
+  /* 해시로 특정 지점 열기: #p11527 (공유 링크용) */
+  function openFromHash() {
+    var hp = byId(window.location.hash.replace("#", ""));
+    if (hp) { focusPoint(hp); }
+  }
+  if (window.location.hash) {
+    window.setTimeout(openFromHash, 900);
+  }
+  window.addEventListener("hashchange", openFromHash);
+
+  window.addEventListener("load", function () { scheduleDeclutter(); });
+  window.setTimeout(function () { scheduleDeclutter(); }, 1400);
+
+})();
+</script>
+</body>
+</html>
