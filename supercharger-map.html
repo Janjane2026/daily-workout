@@ -577,6 +577,29 @@
   function norm(s) { return String(s == null ? "" : s).toLowerCase().replace(/\s+/g, "").replace(/[·,\-()]/g, ""); }
   function shortRoute(r) { return String(r).replace("고속도로", "").replace("(수원문산)", ""); }
   function shortDir(d) { return String(d).replace(/\s*방향$/, ""); }
+
+  /* ── 네이버지도 링크 ────────────────────────────────────
+     검색어(휴게소명+노선명)로 넘기면 네이버지도에서 결과 없음이 뜨므로
+     좌표로 연다. 앱은 nmap://place(좌표에 이름표 마커), 웹은 좌표 중심 URL. */
+  var NAVER_APPNAME = "https://janjane2026.github.io/daily-workout/supercharger-map.html";
+  var IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function naverLabel(p) {
+    var d = String(p.dir || "");
+    if (/방향\s*$/.test(d)) {
+      var core = d.replace(/\s*방향\s*$/, "").replace(/[·,]/g, "").trim();
+      if (core && core.length <= 6) return p.name + "(" + core + "방향)";
+    }
+    return p.name;
+  }
+  function naverWebUrl(p) {
+    return "https://map.naver.com/p/?c=" + p.lng + "," + p.lat + ",16,0,0,0,dh";
+  }
+  function naverAppUrl(p) {
+    return "nmap://place?lat=" + p.lat + "&lng=" + p.lng +
+      "&name=" + encodeURIComponent(naverLabel(p)) +
+      "&appname=" + encodeURIComponent(NAVER_APPNAME);
+  }
   function fmtDate(d) {
     if (!d) return "미정";
     var p = d.split("-");
@@ -1240,8 +1263,8 @@
       }
     }
 
-    var naverQ = encodeURIComponent(p.name + " " + shortRoute(p.route));
-    var naver = "https://map.naver.com/p/search/" + naverQ;
+    var naver = naverWebUrl(p);
+    var naverApp = naverAppUrl(p);
     var kakao = "https://map.kakao.com/link/map/" + encodeURIComponent(p.name) + "," + p.lat + "," + p.lng;
 
     elSheetBody.innerHTML =
@@ -1264,7 +1287,7 @@
       (p.note ? '<p class="note">' + esc(p.note) + "</p>" : "") +
       sibling +
       '<div class="actions">' +
-        '<a class="primary" href="' + naver + '" target="_blank" rel="noopener">네이버지도</a>' +
+        '<a class="primary naver-link" href="' + naver + '" data-app="' + naverApp + '" target="_blank" rel="noopener">네이버지도</a>' +
         '<a class="kakao" href="' + kakao + '" target="_blank" rel="noopener">카카오맵</a>' +
         '<a class="ghost" href="' + p.scUrl + '" target="_blank" rel="noopener" aria-label="supercharge.info에서 보기">i</a>' +
       "</div>" +
@@ -1275,6 +1298,28 @@
 
     var closeBtn = document.getElementById("sheetClose");
     if (closeBtn) { closeBtn.addEventListener("click", closeCard); }
+    var naverBtn = elSheetBody.querySelector(".naver-link");
+    if (naverBtn) {
+      naverBtn.addEventListener("click", function (e) {
+        if (!IS_MOBILE) { return; }            // 데스크톱은 웹 지도로
+        var appUrl = naverBtn.getAttribute("data-app");
+        if (!appUrl) { return; }
+        e.preventDefault();
+        var leftPage = false;
+        var onLeave = function () { leftPage = true; };
+        document.addEventListener("visibilitychange", onLeave);
+        window.addEventListener("pagehide", onLeave);
+        window.setTimeout(function () {
+          document.removeEventListener("visibilitychange", onLeave);
+          window.removeEventListener("pagehide", onLeave);
+          // 앱이 안 열렸으면(스킴 차단·미설치) 좌표 중심 웹 지도로
+          if (!leftPage && document.visibilityState === "visible") {
+            window.location.href = naverBtn.getAttribute("href");
+          }
+        }, 1200);
+        window.location.href = appUrl;
+      });
+    }
     Array.prototype.forEach.call(elSheetBody.querySelectorAll(".dir-btn"), function (b) {
       b.addEventListener("click", function () {
         var x = byId(b.getAttribute("data-pid"));
