@@ -27,6 +27,7 @@
     --chip-bg: rgba(15, 23, 42, 0.05);
     --chip-on-bg: #0f172a;
     --chip-on-fg: #ffffff;
+    --route: #1d5fe0;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
   }
@@ -44,6 +45,7 @@
     --chip-bg: rgba(148, 163, 184, 0.14);
     --chip-on-bg: #e8eef7;
     --chip-on-fg: #0f172a;
+    --route: #7cc0ff;
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -174,6 +176,12 @@
   .chip--planned.chip--on .sw { background: currentColor; }
   .chip--route { border-style: dashed; }
   .chip--route.active { background: var(--chip-on-bg); color: var(--chip-on-fg); border-style: solid; }
+  .chip--route-clear {
+    background: rgba(37, 99, 235, 0.12); border-color: rgba(37, 99, 235, 0.5);
+    color: #1d4ed8; border-style: solid;
+  }
+  html[data-theme="dark"] .chip--route-clear { color: #dbeafe; background: rgba(96, 165, 250, 0.2); border-color: rgba(96, 165, 250, 0.55); }
+  .chip--route-clear[hidden] { display: none; }
 
   /* ── 검색 결과 ─────────────────────────────────────────── */
   .results {
@@ -248,6 +256,33 @@
   }
   .mk--sel .mk-dot { transform: translate(-50%, -50%) scale(1.45); box-shadow: 0 0 0 3px rgba(227, 25, 55, 0.35), 0 2px 8px rgba(2, 6, 23, 0.5); }
 
+  /* ── 내 위치(GPS) ──────────────────────────────────────── */
+  .leaflet-div-icon.me-wrap { background: transparent; border: 0; }
+  .me { position: relative; display: block; width: 26px; height: 26px; }
+  .me-dot {
+    position: absolute; left: 50%; top: 50%; width: 16px; height: 16px;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    background: #2563EB; border: 2.5px solid #fff;
+    box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.55), 0 2px 8px rgba(2, 6, 23, 0.45);
+  }
+  html[data-theme="dark"] .me-dot { border-color: #0b1220; }
+  .me-ring {
+    position: absolute; left: 50%; top: 50%; width: 16px; height: 16px;
+    border-radius: 50%; background: rgba(37, 99, 235, 0.55);
+    animation: mePulse 2.4s ease-out infinite;
+  }
+  @keyframes mePulse {
+    0% { transform: translate(-50%, -50%) scale(1); opacity: 0.7; }
+    70% { transform: translate(-50%, -50%) scale(3.6); opacity: 0; }
+    100% { transform: translate(-50%, -50%) scale(3.6); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .me-ring { animation: none; opacity: 0.22; transform: translate(-50%, -50%) scale(2); }
+  }
+  .lbl--me .pill { border-color: rgba(37, 99, 235, 0.6); }
+  .lbl--me .sw { background: #2563EB; }
+  .me-dist strong { font-weight: 850; color: var(--text); }
+
   /* ── 오른쪽 컨트롤 ─────────────────────────────────────── */
   .mapctl {
     position: fixed; right: 10px; top: 50%; transform: translateY(-50%);
@@ -263,6 +298,13 @@
   }
   .ctl:active { transform: scale(0.94); }
   .ctl svg { width: 18px; height: 18px; }
+  .ctl--loc.on {
+    background: #2563EB; border-color: transparent; color: #fff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24), var(--shadow);
+  }
+  html[data-theme="dark"] .ctl--loc.on { background: #7cc0ff; color: #0b1220; }
+  .ctl--loc.busy { animation: ctlPulse 1.1s ease-in-out infinite; }
+  @keyframes ctlPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
   /* ── 범례 ─────────────────────────────────────────────── */
   .legend {
@@ -441,6 +483,7 @@
       <button class="chip chip--construction chip--on" data-f="construction"><span class="sw"></span>공사 <b id="cntCon">–</b></button>
       <button class="chip chip--planned" data-f="planned"><span class="sw"></span>예정 <b id="cntPlan">–</b></button>
       <button class="chip chip--route" id="routeChip" aria-label="노선별로 보기">노선별 ▾</button>
+      <button class="chip chip--route-clear" id="routeClear" hidden aria-label="노선 강조 해제하고 전체 보기">✕ 전체 보기</button>
     </div>
   </div>
   <div id="results" class="card results" role="listbox" aria-label="검색 결과" hidden></div>
@@ -449,6 +492,9 @@
 <div class="mapctl">
   <button class="ctl" id="fitBtn" aria-label="전체 보기" title="전체 보기">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M16 3h3a2 2 0 0 1 2 2v3"></path><path d="M8 21H5a2 2 0 0 1-2-2v-3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+  </button>
+  <button class="ctl ctl--loc" id="locBtn" aria-label="내 현재 위치 보기" title="내 위치(GPS)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"></circle><path d="M12 2.6v3.1M12 18.3v3.1M2.6 12h3.1M18.3 12h3.1"></path><circle cx="12" cy="12" r="8.2" opacity=".45"></circle></svg>
   </button>
   <button class="ctl" id="legendBtn" aria-label="범례 보기" title="범례" aria-expanded="true">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10"></path><path d="M4 12h10"></path><path d="M4 18h10"></path><circle cx="18" cy="6" r="1.6" fill="currentColor" stroke="none"></circle><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"></circle><circle cx="18" cy="18" r="1.6" fill="currentColor" stroke="none"></circle></svg>
@@ -460,6 +506,7 @@
   <div class="lg-row"><span class="sw" style="background:var(--open)"></span>운영 중<span class="n" id="lgOpen">–</span></div>
   <div class="lg-row"><span class="sw" style="background:var(--construction)"></span>공사 중<span class="n" id="lgCon">–</span></div>
   <div class="lg-row"><span class="sw" style="background:var(--planned)"></span>설치 예정<span class="n" id="lgPlan">–</span></div>
+  <div class="lg-row" id="lgRouteRow" hidden><span class="sw" style="background:var(--route)"></span>선택 노선<span class="n" id="lgRouteN"></span></div>
   <p class="hint">확대하면 같은 휴게소의 방향별 지점이 나뉘어 표시됩니다.<br>자료 supercharge.info · 2026-12-02</p>
 </aside>
 
@@ -495,6 +542,12 @@
      운영/공사/예정 지점 모두 충전기가 설치된(설치 예정) 실제 지점 좌표. */
   var DATA = {"points":[{"id":"p6058","scId":6058,"name":"행담도휴게소","route":"서해안고속도로","dir":"모다아울렛 내","status":"open","stalls":8,"kw":"250kW / V3","opened":"2023-03-26","address":"충남 당진시 서해안고속도로 276","note":"휴게소 내 민간 부지(모다아울렛)","kwShort":"250kW","lat":36.94145,"lng":126.81037,"scUrl":"https://supercharge.info/map?siteID=6058"},{"id":"p9310","scId":9310,"name":"진영복합휴게소","route":"남해고속도로","dir":"부산 방향","status":"open","stalls":8,"kw":"250kW / V3","opened":"2024-12-02","address":"경남 김해시 하계로96번길 94-4","note":"민자 복합휴게소","kwShort":"250kW","lat":35.27766,"lng":128.71476,"scUrl":"https://supercharge.info/map?siteID=9310"},{"id":"p10046","scId":10046,"name":"가평휴게소","route":"서울양양고속도로","dir":"서울 방향","status":"open","stalls":3,"kw":"250kW / V4 포스트","opened":"2025-06-27","address":"경기 가평군 미사리로 544","note":"국내 첫 V4 포스트","kwShort":"250kW","lat":37.70084,"lng":127.54347,"scUrl":"https://supercharge.info/map?siteID=10046"},{"id":"p10045","scId":10045,"name":"가평휴게소","route":"서울양양고속도로","dir":"춘천 방향","status":"open","stalls":3,"kw":"250kW / V4 포스트","opened":"2025-06-27","address":"경기 가평군 미사리로540번길 51","note":"국내 첫 V4 포스트","kwShort":"250kW","lat":37.7027,"lng":127.54677,"scUrl":"https://supercharge.info/map?siteID=10045"},{"id":"p10830","scId":10830,"name":"평창휴게소","route":"영동고속도로","dir":"인천 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2025-12-30","address":"강원 평창군 탑거리길 63","note":"","kwShort":"325kW","lat":37.6097,"lng":128.46386,"scUrl":"https://supercharge.info/map?siteID=10830"},{"id":"p10825","scId":10825,"name":"탄천휴게소","route":"논산천안고속도로","dir":"논산·순천 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2025-12-31","address":"충남 공주시 논산천안고속도로 27","note":"","kwShort":"325kW","lat":36.32007,"lng":127.07077,"scUrl":"https://supercharge.info/map?siteID=10825"},{"id":"p10827","scId":10827,"name":"정안알밤휴게소","route":"논산천안고속도로","dir":"천안 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2025-12-31","address":"충남 공주시 논산천안고속도로 58","note":"","kwShort":"325kW","lat":36.56858,"lng":127.11425,"scUrl":"https://supercharge.info/map?siteID=10827"},{"id":"p10828","scId":10828,"name":"정안알밤휴게소","route":"논산천안고속도로","dir":"순천 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2026-01-16","address":"충남 공주시 논산천안고속도로 57","note":"","kwShort":"325kW","lat":36.57187,"lng":127.113,"scUrl":"https://supercharge.info/map?siteID=10828"},{"id":"p10826","scId":10826,"name":"이인휴게소","route":"논산천안고속도로","dir":"천안 방향","status":"open","stalls":8,"kw":"325kW / V4","opened":"2026-01-16","address":"충남 공주시 논산천안고속도로 32","note":"","kwShort":"325kW","lat":36.35195,"lng":127.06893,"scUrl":"https://supercharge.info/map?siteID=10826"},{"id":"p10834","scId":10834,"name":"시흥하늘휴게소","route":"수도권제1순환고속도로","dir":"일산 방향","status":"open","stalls":4,"kw":"250kW / V4","opened":"2026-07-06","address":"경기 시흥시 수도권제1순환고속도로 105-1","note":"상공형 휴게소","kwShort":"250kW","lat":37.38439,"lng":126.85675,"scUrl":"https://supercharge.info/map?siteID=10834"},{"id":"p10835","scId":10835,"name":"시흥하늘휴게소","route":"수도권제1순환고속도로","dir":"판교 방향","status":"open","stalls":9,"kw":"250kW / V4","opened":"2026-07-15","address":"경기 시흥시 수도권제1순환고속도로 106","note":"제3주차장, 상공형 휴게소","kwShort":"250kW","lat":37.38319,"lng":126.85497,"scUrl":"https://supercharge.info/map?siteID=10835"},{"id":"p12161","scId":12161,"name":"고양휴게소","route":"평택파주고속도로","dir":"서울 방향","status":"open","stalls":8,"kw":"250kW / V4","opened":"2026-10-15","address":"경기 고양시 덕양구 수원문산고속도로 51","note":"","kwShort":"250kW","lat":37.63167,"lng":126.84973,"scUrl":"https://supercharge.info/map?siteID=12161"},{"id":"p12162","scId":12162,"name":"고양휴게소","route":"평택파주고속도로","dir":"문산 방향","status":"open","stalls":8,"kw":"250kW / V4","opened":"2026-10-15","address":"경기 고양시 덕양구 수원문산고속도로 52","note":"GS칼텍스 2기 별도","kwShort":"250kW","lat":37.63117,"lng":126.85186,"scUrl":"https://supercharge.info/map?siteID=12162"},{"id":"p11527","scId":11527,"name":"덕평자연휴게소","route":"영동고속도로","dir":"인천 방향","status":"open","stalls":8,"kw":"500kW / V4 캐비닛","opened":"2026-11-27","address":"경기 이천시 덕이로154번길 287-76","note":"국내 첫 V4 캐비닛","kwShort":"500kW","lat":37.2415,"lng":127.391,"scUrl":"https://supercharge.info/map?siteID=11527"},{"id":"p11528","scId":11528,"name":"덕평자연휴게소","route":"영동고속도로","dir":"강릉 방향","status":"open","stalls":8,"kw":"500kW / V4 캐비닛","opened":"2026-11-27","address":"경기 이천시 마장면 각평리 산21-3","note":"국내 첫 V4 캐비닛","kwShort":"500kW","lat":37.24257,"lng":127.39025,"scUrl":"https://supercharge.info/map?siteID=11528"},{"id":"p11530","scId":11530,"name":"마장휴게소","route":"중부고속도로","dir":"하남 방향","status":"construction","stalls":8,"kw":"325kW / V4 (계획)","opened":"","address":"경기 이천시 중부고속도로 82","note":"공사 중, 개장일 미정","kwShort":"325kW","lat":37.26346,"lng":127.40777,"scUrl":"https://supercharge.info/map?siteID=11530"},{"id":"p11529","scId":11529,"name":"마장휴게소","route":"중부고속도로","dir":"통영 방향","status":"construction","stalls":8,"kw":"325kW / V4 (계획)","opened":"","address":"경기 이천시 중부고속도로 82","note":"공사 중, 개장일 미정","kwShort":"325kW","lat":37.26632,"lng":127.40458,"scUrl":"https://supercharge.info/map?siteID=11529"},{"id":"p12240","scId":12240,"name":"곡성휴게소","route":"호남고속도로","dir":"순천 방향","status":"construction","stalls":4,"kw":"V4 (계획)","opened":"","address":"전남 곡성군 호남고속도로","note":"공사 중, 개장일 미정","kwShort":"325kW","lat":35.25866,"lng":127.15051,"scUrl":"https://supercharge.info/map?siteID=12240"},{"id":"p12239","scId":12239,"name":"서울만남의광장휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 73-71 양재대로12길)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.46049,"lng":127.04213,"scUrl":"https://supercharge.info/map?siteID=12239"},{"id":"p12247","scId":12247,"name":"죽암휴게소","route":"경부고속도로","dir":"서울 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 서울 방향 (지번 죽전)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.49748,"lng":127.43024,"scUrl":"https://supercharge.info/map?siteID=12247"},{"id":"p12252","scId":12252,"name":"칠곡휴게소","route":"경부고속도로","dir":"서울 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 서울 방향 (지번 149 아곡리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.01265,"lng":128.43053,"scUrl":"https://supercharge.info/map?siteID=12252"},{"id":"p12253","scId":12253,"name":"칠곡휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 3-5 반계리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.01981,"lng":128.4289,"scUrl":"https://supercharge.info/map?siteID=12253"},{"id":"p12254","scId":12254,"name":"건천휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 77 경부고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.83024,"lng":129.10962,"scUrl":"https://supercharge.info/map?siteID=12254"},{"id":"p12256","scId":12256,"name":"경주휴게소","route":"경부고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"경부고속도로 부산 방향 (지번 59-1 경부고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.72484,"lng":129.19286,"scUrl":"https://supercharge.info/map?siteID=12256"},{"id":"p12238","scId":12238,"name":"용인휴게소","route":"영동고속도로","dir":"인천 방향","status":"planned","stalls":5,"kw":"V4 (계획)","opened":"","address":"영동고속도로 인천 방향 (지번 76-2 고림동)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.24814,"lng":127.23804,"scUrl":"https://supercharge.info/map?siteID=12238"},{"id":"p12236","scId":12236,"name":"강릉대관령휴게소","route":"영동고속도로","dir":"인천 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"영동고속도로 인천 방향 (지번 231 영동고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.75944,"lng":128.80596,"scUrl":"https://supercharge.info/map?siteID=12236"},{"id":"p12237","scId":12237,"name":"치악휴게소","route":"중앙고속도로","dir":"부산 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"중앙고속도로 부산 방향 (지번 920-7 금창리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":37.25433,"lng":128.04886,"scUrl":"https://supercharge.info/map?siteID=12237"},{"id":"p12257","scId":12257,"name":"안동휴게소","route":"중앙고속도로","dir":"부산 방향","status":"planned","stalls":5,"kw":"V4 (계획)","opened":"","address":"중앙고속도로 부산 방향 (지번 547 계평리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.55302,"lng":128.64221,"scUrl":"https://supercharge.info/map?siteID=12257"},{"id":"p12242","scId":12242,"name":"군산휴게소","route":"서해안고속도로","dir":"목포 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서해안고속도로 목포 방향 (지번 141 서해안고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.98063,"lng":126.82953,"scUrl":"https://supercharge.info/map?siteID=12242"},{"id":"p12241","scId":12241,"name":"덕유산휴게소","route":"통영대전고속도로","dir":"대전 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"통영대전고속도로 대전 방향 (지번 471 공진리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":35.81708,"lng":127.64573,"scUrl":"https://supercharge.info/map?siteID=12241"},{"id":"p12249","scId":12249,"name":"화서휴게소","route":"서산영덕고속도로","dir":"영덕 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 영덕 방향 (지번 51-25 터골길)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.44423,"lng":127.92324,"scUrl":"https://supercharge.info/map?siteID=12249"},{"id":"p12258","scId":12258,"name":"점곡휴게소","route":"서산영덕고속도로","dir":"상주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 상주 방향 (지번 1656-44 의성기란로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.41932,"lng":128.81811,"scUrl":"https://supercharge.info/map?siteID=12258"},{"id":"p12251","scId":12251,"name":"상주휴게소","route":"서산영덕고속도로","dir":"영덕 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 영덕 방향 (지번 2389-46 선상서로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.37371,"lng":128.18201,"scUrl":"https://supercharge.info/map?siteID=12251"},{"id":"p12250","scId":12250,"name":"상주휴게소","route":"서산영덕고속도로","dir":"청주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서산영덕고속도로 청주 방향 (지번 2443-28 선상서로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.37471,"lng":128.18069,"scUrl":"https://supercharge.info/map?siteID=12250"},{"id":"p12245","scId":12245,"name":"청양휴게소","route":"서천공주고속도로","dir":"서천 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 서천 방향 (지번 107 대평리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.3989,"lng":126.99097,"scUrl":"https://supercharge.info/map?siteID=12245"},{"id":"p12246","scId":12246,"name":"청양휴게소","route":"서천공주고속도로","dir":"공주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 공주 방향 (지번 대평리)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.39915,"lng":126.99241,"scUrl":"https://supercharge.info/map?siteID=12246"},{"id":"p12243","scId":12243,"name":"부여백제휴게소","route":"서천공주고속도로","dir":"공주 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 공주 방향 (지번 26 서천공주고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.2589,"lng":126.80024,"scUrl":"https://supercharge.info/map?siteID=12243"},{"id":"p12244","scId":12244,"name":"부여백제휴게소","route":"서천공주고속도로","dir":"서천 방향","status":"planned","stalls":4,"kw":"V4 (계획)","opened":"","address":"서천공주고속도로 서천 방향 (지번 25 서천공주고속도로)","note":"한국도로공사 사업, 개장일 미정","kwShort":"325kW","lat":36.25706,"lng":126.79629,"scUrl":"https://supercharge.info/map?siteID=12244"}],"routes":["경부고속도로","남해고속도로","논산천안고속도로","서산영덕고속도로","서울양양고속도로","서천공주고속도로","서해안고속도로","수도권제1순환고속도로","영동고속도로","중부고속도로","중앙고속도로","통영대전고속도로","평택파주고속도로","호남고속도로"]};
 
+  /* ── 노선 선형 데이터 (OpenStreetMap, 경량화 내장) ────────
+     출처: OpenStreetMap 고속도로 motorway way (2026-12-02 조회), ODbL 1.0.
+     각 노선을 Douglas-Peucker로 경량화한 뒤 polyline(정밀도 5)으로 인코딩해 넣었습니다.
+     외부 API 호출 없이 즉시 그려지므로 모바일에서도 바로 표시됩니다. */
+  var LINE_DATA = {"경부고속도로":["}kq}EgtuhWlYpTdd@qAacAoYq[}k@wo@yO}|DnKotAcX{m@jOubDgNudEnb@wwAxpAciBplDasFj~AidBeTcq@ng@q^haA_|A~z@{eAyAyv@p{CiN~tAcq@t|BdO~eDgjAflCaR|gBeR`Ruv@xGsNzNa]rcAuFjqBgQxe@}}CjlA{w@xPygBkGqjAqn@waAeMkdBkw@ecCsUijK{AciGrkEerEnvAgeC|`@ohDpQ}uG|gCqsBrsC_hAj]kd@yBkcDmgAyaFS}nBcdAuvA|R}_Z~C_pB|XwaFxeFk`DvkC","mfr}Ek`whWps@paAveCcV`}AlQheAab@dgBvX|oC{gAnSwX|QciAbnAwgAdy@ouA|FqzAue@}|AtLotA|Uyd@vw@wi@z}Bq_E|aC{kGpRu}AkBudBv|@kwAdTyfByG{sCbZwbBvRixDpc@c`D{IccAeaAecBuJck@b}@u~ErzAolCf_Ck\\bg@}vA`~@c|@vSoqA_`@aqAoAmtAhfAgrCvCetAyOcwAzTycDrSyQrcByRfeAi}@brAgSbdAudAndAubBdr@swEjMcqElf@_}ArL{cAkf@}{AbCygAgJoc@ky@ukAcnAqv@kTo`@eYe`KpJun@~iCucHlWe}B~}@a_CxUySb`Bg\\faEfIjR{^H}dD`Ssg@r`Bay@pdCcb@bSyVjQg|@~SgRzxBrUd`CwT`\\a\\h~@cmBf}B}b@~w@kn@lj@{zAp_Ew}A|R_XhNavD{]oiCcl@qeAyn@kxEg\\ugDlBkrCtb@iyBt}AugAzlBwnD|SirD~YkmAi{@orC`Ra}ASskFacA}pHcxAiuDuBmjC{y@{aAau@}f@kL_dBex@mpBgDki@jqAufC`pCaz@`[}_ANi~@n\\mqApeBmtAbnA}fBbxAch@pq@ot@`[ev@|LgeBf_AumBx@mvChc@obAxNubAxcBs`AjoAvEn_Ak]js@q@jl@vPhqDyCbiBd[`nIpxBneFzlB|wDdjBt|Cjk@dpAxe@`yCtiBfiOhwDrhAlq@j`D~v@`|A`Q`rD|cAfwAwAd~@je@|aAuf@nZg{@jxDkqEtu@_xAfjAo^fqB~r@xn@|k@","ahm}EoquhWrc@iC{gBpS","ur||E{i|hWbWqUqiA|cAsSxkAkShXkeCjdAgb@dBslAaYkbAza@uyAyP","kty|EqebiW{Ggc@zGze@qHliAs{@`wA","etz|E{pdiWqCuInZvp@","ggr|EuptiWy`AndCwqBxmD_}@zn@kTza@qH`mB","kz`|EgxpkWdGoh@cJ{_@BzrAoJ`a@w|@lx@c]`mAm[zQ{yA|GmZlT}lApwBw|@t~DClfAbfAhsB~IrjA{b@lsCiOjcDg]pxBdIjcCkMpwAoK|i@ku@hhA^hlBqNloAylAn`D","qs|{E_mglWl`Au^{~Bdi@mWba@}NpvCrOntAgCtjAqKpm@iz@doBdAnpAjUvs@","efq~EihnhWqUhG`zAgi@f_B}cDhh@ao@~k@o\\niAkArzBsc@bdDdNpl@iOruA|WluDkKrn@xJ","ygozEgo_oWqhAhwBm\\tX}{B~QaxBuUeUdS_P`y@}RzXieCpb@wcBbz@sPz]?xjDyJn[uXnIslD}MucBb]uTjSmy@zsB_\\bhCwlCvkHeHvz@dY|lJnRl_@rpA|x@nz@|mAtHr`@cCvgArc@bpAjAh`@}r@dhCwL~mEqt@p`Fu}Bj~C}`Bl\\ch@`f@","c~{~EybkhWvz@it@nxAxVbkDu~@","ocj_FqkngWyQnGaNp[vi@wd@p`@uCbViT|RkiBpiAwjCwOccDpq@u_CfN{tAlm@}nC`VoRpz@tGt~Aq}@`Rmp@","sgk_FuamgWwEfM~GaR","w{z_Fk`fgW{lByy@acAeK|hFxpAngAhn@jpBhHrtEm~AxPac@fEakBxL}e@","yvm`FothgWml@xBoy@tm@zpBeq@ppI^rlAxJ","mfq`Fc|fgWwp@vg@lx@sm@","{fv`FyybgWtmBqxA","y_y`F_qagW|uAgf@","ety`FkiagWktC||@nfDwcA","yabaFsm~fW_vDvZfnHqx@","_hmaF}yzfWdnD}vA","g_uaF}htfW}OvDl~@wZfkBymCzwAsi@","wvuaFaatfWmItA~OyC","yv|aF_mvfW_QdAds@xAlrDrhA","adebF{owfWgi@m^tlBlcAxvD@","_snbF{|wfWkjANxgFo@ffBmP","oqtbF{{wfWy~BN|qF_@","ikdcF_ywfW_]jC~vKwE","{_gcFmjwfWel@dYvbBkc@","e{dzEu}krWig@hJa]lXw|@~bBkDbk@||@`bCxMhgB~q@lc@z{@dcAfChlCzwAttDxbA|nHNflFaRb~Af\\jv@|]`eBqYn`A{ThuDylB|mDq|AffAoc@r|BiBboCp\\jjD|s@liFvf@`s@|]djCqMrrD_SrYu}Dh|Agm@f}A_u@zk@exBt_@","_xtwEqb}rWxjAtXaqF{vAg{CmkBovAog@_uCah@asDchBgcFclBq{EksAu_FeaAqnD|Cqs@_Q{u@~B_y@n[edAkHw|@vZav@lt@gGjt@sc@~bAqA~xCs_AhnB_LrbBs\\`y@wp@lr@cvAxf@wxAloBo{A~kAk]trACb}@{Yn~@iTdRubAnS","ysivEu`_sW`VsJcy@~a@yl@xoAcyDjrEqYhz@{|@vg@ccAue@ivA|AwsDidAc_BaRqcDqx@aaAgn@_}G{aB","gsicF}hufWqrB`sBvxCkzC","_dtcFokkfWd|EkhE","is|yEkawrWm[ba@","oofvEm|~rWmv@mSyTpC","imdvEaz}rWr]d[i}Ac|@"],"남해고속도로":["mhntE}eyiWiV`Svk@o`@hv@}t@~GyQv@qVw@}b@wUyy@tBubApK}]_@uYkYqb@wf@_W_d@gbAia@{DgMsHiQqm@zYyuAcAwb@fFqt@_Ngn@KuVzm@ukA|DcSIoeC}q@o}AiCu[v@{|@{Iy_AaIwLmd@iXkb@kw@mFof@nFqn@gCs[gMaR_eAol@mMgOef@mdBgaAmzAcOk_@aFg_@L_nAgDqTkx@iy@sIoQcLy`AeAyn@fKwpA[mb@kGgc@aVqv@s@mj@}Mk\\cOmPuHsb@oj@_r@wNg\\aC}R~Byl@_Ic}@_Umb@}La_A{_@_a@wH}cA{a@a`@sMai@id@qRqg@mf@k{@afB_j@cWk}@s@w|@}Seo@ou@{a@_ZkTkaAaOs^sHuv@_ZknAyPqpApAk~@_Cq^ui@uwAuJsrCiFyScLsLsb@{Nm_@wb@kIwS{Fov@eH{Syv@crA}gAsfA}WoGel@`Aul@eQqmBcFqiAie@s}@}kCcB_yAmFi[u`AuxAmG_VxDeq@cDamB`Jmk@lXe|Dr_@urBtv@mqBtHyw@{B_pD_z@gtB_MstABi{AiNgaAq]e_AsBeS~ZanIpTalAnm@{wBlHuzAzVsjAuDqe@qV}bAwEc|@kNkaAz@uoD~Gk_@~f@}jAhk@_s@lr@sXdhBwVja@gXbRo`@lNm}@xf@ykAxFybBqVucAsCw^~WwjC|AkrAwBiq@y\\i_D|GubE`QofAoHgcBbRqvAlAogAxWqdD","{fyuEe_tmWsD}Gtb@xj@bi@nRpMnVxGznC~Hh^hb@fcAjDr\\eAr`ApPxpAdZhnAnFlo@dQje@jUveAn^|Tvv@bz@~z@zQnz@^xg@tUv|@~eBlk@zi@t_@fOnOpk@l`@d\\pIxeApa@rd@fKh{@lUdd@bHlw@qBdq@zBvRdOt\\|k@tu@rGta@~W|d@xEzo@pZ|dAfDls@qJrgA@t|@jM|`AvItQnv@lv@zEfWi@rdAxFjh@lOh`@jaA~yA~e@ldBpMpO|dAvl@`MtQfCd[qFpn@hFpf@xb@rw@vc@dXlJxP`InbA{@|v@nCb[|q@l}Ac@hlCcn@`kAaDbPFlO~Ndt@kFfr@`Axb@wYtvArSzo@rn@dMra@j_Avg@rXdV|]dBrYsJxa@{BdbA|Urz@n@do@kMp`@iq@|o@ei@b\\wk@|wAyEtkCwXv}AbIzbCfR`k@yApf@eThx@oFfg@ay@fo@mHrSs@dW","yw}uEwldrWmTlnBfIpxAoQxhAsGreEz\\n|CvBdq@{AdrA_XfkCvCb_@pPni@hEn_@_Ht~A{e@fgAePdbAqT~`@a_@nTcfBtUwr@vXur@l}@k`@|`AmGz_@mAjmDdPjlAnDzs@lWbfArCrc@{V`iAsHbzA}l@xwBwSpgA{\\htIfIxc@rXzp@|Mp_AKtxAzNr}Anx@doBj@nqDoHhu@au@znBoa@h{BoXv}DcIdi@`EtgBgE|j@~Gb[baAdxAhFb[xAbyAhq@dyBfLbSzhArd@nmBlF`l@`Q`p@w@tVrHpeAzdAdp@fgA|Nj^`LtbA","{|_sE{mkcWsKlXpOuc@rDcZUalAdDkd@xp@ywClRm|BxXqj@d|@mc@dVic@hXawCfTcv@jKajAfMaj@wGg}CpLujAuLyaAo@ik@zJip@fi@_rAhMgi@xOokFpXa}Ae@my@if@q|B_b@auAqMgkAyyAssD{b@}sBmVo\\gj@_^uW}]gUgs@o^ytB_}C}cEwZ__BgjA}oCkTmSe~@ib@k{AkiBe_@}aAwI_kAlGk{Exc@ctD|K_qAd@ki@eP{y@wmAecBsc@onA{I{qAyDqzE}b@itDjFygCxIoYde@gw@dPkw@Zkc@eKceBhJcmCeBqf@gNia@aW_Z}lDauBg_CcrDmrBmtFqEul@bEwnAww@{~EwRkb@cg@qa@","yw_sE{clcWqR~m@ek@z~@oWtSea@xL","qcxrEadedWbCoN}MbrAkSbv@}Ibq@uHfqA}FlZaU~\\_z@ra@{X|j@iRd|Bss@|bDeD|sB","kpwrEkqleWkEsMpLj]fOjoAb{@p`DfKpk@jBrh@mZdoBmO~iFgMdi@qi@~qAqJ~g@Rnt@zMfaAuLpjApIjmCkMzq@","ijyrEycpeW_A}Bpt@vfB","qrzrE_mseW~Mns@fVvo@","olptE}fiiW_Bjo@nAmq@eQoe@{HwbCnXw|AhEehAg@_|@vi@uyA","s`}uEezjrWqTnmCm@v{@","wcqtE_bfiWg@hCnT{w@","mpstEa}aiWdGmg@ny@ko@vGyf@","smbtEgkniWde@ha@bSnb@jx@v}EcEtnAlE|l@|mB|lFp_C`wDhuBttAn{@pb@xYp^vKh`@|@re@aK`qC|Jp{BoNbx@}e@`|@sJf\\{EpnCjc@`}DdC`jEpItsAvd@xlA|mArbBtO`u@Qpm@sM`|AgZbqB}Fzv@{@peCuFx`BvIh_Ap^laAf{AfhBf`Ahe@zS|R`jAroC|Zh_Bz|CvcE`Kx^dRzuA~Txr@xYv_@~w@pk@rOz]nJhi@","qobsEo_hcW{IvDrb@{Yhl@y~@","gacsEyvgcWyNtCrUsF"],"논산천안고속도로":["wwf{E_ewfW}zApeB_UlPavDdgAafDt{AorDnSq~DmBsh@kI{iEinAybDtP{cC_f@uiCeRstBvZi\\l@ewCce@imCeEcwAul@a_@qGi^nBox@lV_YR}[_Lap@{j@qk@{Qcp@GofAjUuYqBqjBew@woAcjAaZgKg|@pDcmAyCcoAcZs_A`V{Tx@{}@qOa|DsEewAk^usAaAi`@bJuq@dn@w]lFkhFsr@ouBwE_z@mX}QsMaKkS}]wuAaoA{tAwr@yb@yvAa[}a@g`A","iol}EuxsfWm_@o]~j@lg@b^~KvVc@lx@mVh^mB~\\jFtxA|m@jpCtEvpCbd@f`@]ptBwZjiCbRzcCve@xbDoPpeFhvAllEzDl`D}NdY{Fj~CsxAluD}fAdYqTvnAgxAtNcI","ugn~Es_{fWy~@cDf`AtD|lAvZtyDjE`|@jObWy@p~@aVpvAx[ldAhCh~@sEdYvJtpAvjAbjB|v@hZrB|aAkTz]kB~e@hFt`@bQ","cpk_FcdfgWj`@d|@hrA`Yx~@pl@fhAlnAd]`uAxJxRr}@hb@d[|E~fBhCvfFps@jf@mIlz@wr@nr@uB"],"서산영덕고속도로":["{e~|EazamWl@mFy_@tdB__AndAmxBdrDeTvp@mMzaAeMx`@gUvXsx@nm@uT|a@cNncCow@rrAwPvu@_FhjE~Fdz@","u{c~E{`|hWjRwo@u`@dvAuAhiA","ijc~Eok}hWyV|{@fe@czA~eA{fBd`@akA`}@e{Ahe@ajCz{@mpAzIwh@vFg`CxWulAti@sdAtxB{fCt\\y~@xXoqHlz@kzCbb@ccCoBavBzO}sCaForCMiwIhFsj@tn@{fBpGma@{KstAtPghGj\\ehAdDa[sTy|BpEqsErPsu@rw@srArIkrB`I_\\dOkUtx@gm@`UeYjMma@nMyaA`Tup@jeCobExq@ys@zQmp@|OkbA_Bev@mb@mwAeAq}BhFsv@zTklAfTq`EcIadAac@ipAcHqc@vE{v@wKg`BbEgvE}BkbA}Ng{@uyBgcHaXo|Bmf@ygAoJ_e@K}bC|^o`CbBsp@kFoa@aq@qnBcQyiAoCoy@|@yaDi\\ccDeGgVqu@m~AmKar@bJowCb_AciDtG_e@fJotF_SugBo@{b@|a@icD`Ac~AiDiqA~VciBIuv@mRi|@w`Bc}BeTk}@_HoiBP_nDm]qnBlWwxBqJgxAqAusBmR_pA_sA}}D{Akb@xIqvA_Esm@yOef@i_@yl@sx@qdBeK_i@mJ}~AcYsx@mfAqxB_Iom@lBudC~eAysC|LggBzNuh@`hA}|Ad]knAhLuTvdAii@dYuXje@ojAd_@mtAbtB_dDlZq^ffAwu@`W{b@vqA}nGtCal@iHqaA","wgd~Ec`{hWgBjh@zGyv@","e`~|EeormWtBi_@oOdkCwTjlAoFhx@bAfzBpb@dyAxBj`@uBhc@","itw}E{~wiWdL{Mup@f_Acb@roAmHlr@oCzpBeH~_@s_AfxAeVhdBmRpl@yp@pdAkd@`rAyqAd_C","crb}EiiehWcNf{AkhAtbC_ThPwkB`j@aUfZie@blAadBl`CiY|MmkAbHkc@|M{e@zb@i]vw@}Jfm@iP~xBkMjb@gk@r_AkI`l@rd@r~DoGxsAfCpl@bK|`@fi@jiAvItt@eK~sE|Q~iBJb^gIze@m}@jsBkhChtCsY`KufAxJ}gBrr@i`Ahh@ia@he@qYxu@_`@f{Ba|@raBwQhn@{Fve@uI~iFeIde@aVne@w}@js@ggBjhBysBxdA}`@|]eUd^ccCrqF{Yx`@e^jRo{Chs@mh@jZq[zc@ot@hjBoSx[aoA`}@gvAbuAepB`fA_b@z[g|CzdEs]rYcfAnk@qgB|bCkr@ph@","ya|_FylycWv`Aoq@dmBqiCpaB{bAbcDwkEvmCq}AlkAkkA|yAagApSy[nt@gjBp`@mh@nc@yUf{Ces@jb@iV`RmV|aC}nFd[cg@b`@y\\|vByhAbhBsiBpy@ko@fVoe@bIqe@jH_sEbGkt@xSgv@p}@ufBf[uoBzUgs@bg@en@tgAak@f`B{o@bgAaKlYeKxdC_mC~`A}zBjI_f@Gi^{QajB~JetEsIqt@qg@qeA}Lud@cCul@nGosAob@ceD}@i_@bIae@`d@ks@~Roi@xQw}B`Kqm@d]qw@re@wb@~c@_NvjA}Gb^oRzcB{aC`a@qfAfQkVxV_N~qA{[nY}RrhA_cCdNs{A","smo}EyjpjWTcEyh@lyCeg@b|A{Kpi@cTlmGwHfr@y[bu@s~AfhB","ypo}EoesjWt@cr@dAtfC","aeo}Eyh`kWw@byA~E`_DiN~tB","uom}Ee{lkWx@sCyl@vaBmHl`@@|pG","qmm}Ek{skWvIq~CpZucAsf@frFoDp`BdLtdAuEhd@","ybl}Ekx|kW}CsVhFzn@yEn_@","itg}E}w~pWLkKtAjoD}b@poDvUxdCqIrhFiIvo@s_AbqDcH|aDvH``@vv@d}A|G|Vl[xdD}@|sDhEtt@nNdy@rr@vtBdF~]Wnf@w`@bkC_Bh~AbCbg@pLdh@`d@zaAnWv{BpxB`cHbNht@vCdo@cDhhFzGpcBeB`x@bG`c@p\\j}@nK|g@pDdt@qCbr@","mu`}Ew~ptWbHf~@oCbl@auA|tGcZtc@{kAj{@}cBfgCq`@tr@wl@tsB}Trf@wUzVa{@v`@yS`Um]dqAydAvuAeO~ZoJdf@aKv|Ao~@|aC_Ivg@M~tBzEdc@~gAh_CfYbx@bGfa@rCvcAbJ|b@dhBjpDnG`w@qInuAdBje@boAxuDfOxt@|Ezs@z@neBdKzmAkBx_@{Plv@wCx`@r^lqBMrnDjFrcBzOx|@|S~_@`iAtuA`Vzo@zDnjAiWdjB","ina}E_prtWhOdNvFj\\","uu`}EucqtW}EqZ"],"서울양양고속도로":["waneF{myjWkC~r@fE_}@t\\}{CaWcvHQqyDvIwl@vc@_~AxL_mBjQitAuImn@i|@gjCOw{BeTauAlUi|AhCe}BzRw`Cl@kp@kGip@gTmn@olCwmEyb@qkA}Doa@uD__CkJef@kd@ohAoAumB_Gse@g{@kyCyZig@iX_Rqt@cUmbC_eBe^oNifB__@_lAif@w{Du}DqRy_@cb@urAmjBygBoPkf@gUmmCkx@c`Dkf@}kAiqAuhBo`@mvAwF_r@@iv@jVq`CjC{zAmDk}@qQihBSyfByL}l@s]aj@gr@{^ah@id@mu@uSyzA_w@yZ_b@ei@{kByV}c@gh@yb@kkAyi@ak@ai@","smudFmaihWj@il@kDttDlWjsA_HplBpR`rAvKxVff@~j@|l@jZx[`^xMb]fMd|@x\\bi@pUzdA{R}~@","a`udFgunhW}Dab@vDbn@mMrv@lAxaA","_kxdFk{yhWf@mLeBvkAnB`XnsAdoD|Mny@","uvxdFm{`iW_@mGzEvvBjIbv@iBdk@","{c{dFc_diWwd@oMnkAja@lW`^~Khg@","}smeFm_|jWnDkTeW~yBHti@jd@nwCfX|`AzIvsA|b@|zB|Q~pCrCx_Dzt@xuCdPzkBdbBpsG~`@xe@rwA|b@vq@zn@hOf`@`_@tpBf^liAlOhR","admeFmk_kWiFsq@mA{}A|ItfDqJl_A","moleF}krkWya@rxAeJtx@\\vdDtM|tC","cgleF{f{kWgLa]b_@biAnFbf@yPtoAqNfrB","cwmeFco_lWE_JlF`w@nZb|@","_oxdF_i}hWfFff@mFmi@oEytBuIed@o^{g@ecAoYqQ}P_c@otAwZqfByOoc@yr@yp@icAuV_XkNgV}V}Sih@wsAgvFmOujBsq@}dCaGovAHsqAgOajCwf@}hCaJusAgXeaAwd@yaD","wyodFauvgWrDfc@uFyl@kQyh@yVyXcn@kZgj@yo@qNk[gMat@uB{g@tHovA_Xa|AbEcdE{Aqm@nMmr@TqXsTatAisAonDoBuXlCodC","oakdFevhgWtF`]uOwp@yqAybC_Fef@xGg~@_Bmj@wS}}@{_@iq@","k_mdFcykgWkGoKl|@||ApN`o@","inmdFaplgWqLsVbS`a@","e~mdFkmmgWwDcV`Gx[","yaigF_j{oWbl@li@l}@r`@li@j`@b[bh@bi@xkB|]~e@t|Adv@dv@rTje@lb@~r@da@l[jh@zKrj@R|fB`WrfDeCzzAoV|~BEhx@bGns@b_@fsA`tAnmBra@taA~}@vpDfRnaCjQli@bcB`_B|NpVx[fiAbQh\\n{Dz|DbmAtf@tgCzn@|~BjbBxcAda@dd@ho@v~@jeDpDp`CzFnZ|^|s@lGdXnHvwCzH~f@d]t{@~lCtoEhXz`AtC|z@cS~~BoDtoCcVrvARjQ~SjiA{AtrA","aendFgqngWbAuZ_@lg@","m~mdFozqgWrAt[cFzo@","m_ndFgcrgWuMuk@"],"서천공주고속도로":["aq`}Ey||eW`GjNeiA_|BkhE{_FyXgOahAeTuVuR}Ou`@u[kjB{a@}s@ob@sYwd@_Ks^Gi}@vK","yqt}Es}ofWj`A}M`f@p@db@tLpb@d\\d`@jx@pWx_BbPna@bZhTtdApRzXdOthEb`FlhAn{B|h@v`BpiAhjC`j@nbAxdCjgDllDb_DzmAzsBr}@p~@x_@twApPb]pyBnrBv|A``@tbAhu@`q@~TfmElUluBcBd|@pMtmA|EduBn]fd@kDjjByi@|b@_F|fBTrnCpOjtAco@lOs_@","iur|EkpieWvKzHw~@gs@_{A{xAiiCumDyoBigEqh@y`B","}tz{E_swdW`MIqkFgWof@uQmdAkv@q`Bub@atBaoByNoYga@qzA_|@{|@s|@_|A{c@ek@","aq~zEkwydWyOb`@wsApn@inCcPcgBEcb@vEmfClo@a~@wI}_A}RomA_Fi|@uMmaBz@"],"서해안고속도로":["ir|_FyiycWwGkLrvBtoDxlCnuBhh@rVtiCl_@jl@aGv{@gXtc@o@rlDjk@ztDtNv_Cht@hd@Qr`Ccc@j]~AvlAjZfm@|FlrCcQ~vBch@btCm{Arp@_UjgCmKz|B}\\l_D~N~yCmj@pd@dF|eEpvAz_@fVz_Bd{Arl@rQbwBsFxqEii@dg@ea@ruAgmBvVsObd@kHhtAhK|aAuGz\\fChf@vX|iBz_CtVvRnn@pLrhAuL|[wLf_Aiv@`{@i`@faBydAfnE}wA|\\cXn~@qhAna@qSjkAmSrrC_bClT_e@xXkdB~PsfBpFa`BdKsj@|Ucg@`bC_oDtl@etBj[sl@~Ma_A|SkZpu@ib@hiEsz@`b@mPpa@}]fcC}~Cbk@gZho@yAzvErXjp@}JhzAyr@pq@cQho@q@biBhRz}BuDndHtr@j_AvXz_C`mBniErlCvyArmBfwA~hAt|Bz{@pqDt`CrkBd~@f`BfbBjuAlm@v{@`KdaEiNnhB~YnqD|UphCrc@hlBvHfiCt^tlAhd@feAvR`pDhlA|b@lXx^fb@xyG|gJhg@fXxkHpyBlwCd|Av~Atl@deC|zCdaClcCll@d[x^zEfhBz@fhAfb@th@pHhkCu@xhCjN~pFaDhgEtKf`Eo[vtBqh@p{A}MjbC}GnjEy~@lrBlf@jlAr@d{B}GbsBh]z{@vU|S|LvyBxgC","_be`F_ekdW|MxUgbAwhBso@}{Cc{DssFmHa`@LucCgKabAsiB{lFoUi\\_ZiN}XeBg~C`LwfB}Lo}@eVafDipAir@qIq}CjS}jByOegDzv@maBD{vBhe@goBhDgdDtS_}Ae\\eoAeg@swBqYivAmy@_lBel@}WiC_c@nGg|@xa@oy@nhA}SbQwbB`f@kMlQkRhy@_LbK}PzCmjCwz@kwA`JmcBu_@oOgOc\\y~@yMyOa}@wa@scAoOil@uUwXRu{@fYofAjj@","orc`Fk|hdWq_@yp@","ue|bFu`ieWoLpPiU`Gfd@s[fKwj@`NeS`cBie@znAy|Alx@o_@bc@uGb]rCbiBzi@tvAty@zpBfWxrAbh@``Bh]pzCyR~xBeE~vBie@tfB]~aD}u@tjBvOn`DiSdo@hIpxDpyApl@vMj}AvL~fDmLla@|E`WbQxObWniBfoFnIfu@MzfCzFra@h|DruF~JvYpd@`cCbmAvyBxa@rq@t{@zw@`_@|i@pO`d@`VbuA|`@vdDtc@|lA","slw}EctrcW~WrBe`CeOa}B`]kgCrKmk@zQ{mDdgBobB`_@kaCbQsw@}DulAqZs]oCs_@xBofBh_@id@@gaCit@_rD_NcuDsl@}^jBe`AtYke@vD}rBkXm~@_^ccCwkBc`@if@ueBw{CqUwk@gd@ukD_Xq~AoMwb@eZ_h@kpAiqA","w~v|EaeqcWpf@ip@r]eTqmAppA}d@rp@mg@l_@ufE~f@iyBjHs]cF_U}KiyBgnBksEw|Ayj@kBw~Blf@gl@`B","apt|EeoscWzb@gCzj@|GgwAa@","ech|EmtmcWvr@b@kv@oA_X_MexB}lC{UgQ_g@}JwhArGu]eB","cab|EgbpcWdo@{Yes@b]scAfx@udAlQ","km}{EqcscWrzBys@oaCzx@u{Aj`A","ify{E}|tcWfUeHu`@vL","aow{E{sucWzMqE{n@hS","esv{EobvcW~a@o]hk@{v@i{Al}A","qupyEolceWdRbDooHgw@akCjCu}BgSoz@rKidBlw@wl@fMswF{Xur@dOwWfT_hCjcDcWhSi]`OoqEt}@o|@dk@eMbZcKbw@{Zfk@wj@lpBggC`wDuS`e@kKbo@qEpxAkJ~cAg^r`C}Kz]cO`TceCxuBmZvLs}@zKoh@j^","kzhyE}z}dWlIjF_lAcu@eqBsbBgr@aY","cgbyEg`xdW|SzUitAohBmgCu_B","{hayEy_wdWnN|LyWoV","y{fwEoeadW|jA~d@quDmsAipAcWoqA{e@aiCw^yoBiIg`Ccb@yuDyVqkBgZ_dEvNmm@qGm_Bkr@c_AmfAk^gY{~A_v@ucEolCylBmq@{hA{x@","o|lvEu`mcWpJlFa_B_y@ygHswB{j@yYck@ir@cjC{yDubBizBgn@in@","wlouEsn~bWk~AyH{`Ct@qa@wGohAmb@qiBw@_f@{Ii`@{Ug_Do`De_BqwBadBgq@o}@oe@","}pmuEyi~bWfgAE{`CkC","yxntEuaacWrRaDck@xHigBnD_eBrO}pBxg@gyDn[ihEwJqrDfB","{h|sEilacWjhBfe@zq@pq@ieDwzAm}@gN}aErFidC_h@qjDbx@","ybwsEqh~bWtElFoOkQ","k_acF}zieW}m@aGb~@|LtdB~l@","g{gcFs}jeW_IiMrPbRr`Bx_@`YBrh@cJ","}xkcF{_oeWw{@iMzfAvPr}@fb@rKhLh\\|~@","sqncFa~oeWaQsEsSr@sdB`n@~nC{f@fWtL","witsEq~zbWbApD}JsUqgAopA","_uvzEyrzdWy^ig@WsP","gmscFwineW{MnKd]wU","_vwzEa{{dWmKuWvk@v`A"],"수도권제1순환고속도로":["apkdFokbgWrLqGkYjKmr@mAeWdDu[hS{u@|z@udB|Zyd@tX}s@~N}p@dr@_sBftAaN`\\ob@vsB{vBpbFg]fa@a{@vd@cPpSmOz`@sm@psD[vf@xFhh@vRjh@`tAztBzx@tlB~nAliB|R~|@z_@j_A`GrZaI`rDhFjXt^~d@`GjTgJzxBhF`q@x_@n{@biBriBj\\lMzbBvFxVfK~lB~bBh~@xkBjeA|hAlwAbXrt@x@vv@~ZjSLbrBoZlkEdd@jh@w@bbAeUn^g[ll@GpMeHx_@w`BxD{`AyDz`A","o~ceFet}eWlDbF{fA}_BsMkc@_E_`@jAgt@lh@k_Dp^ux@vbAom@l\\qc@byB{eFx^ckBxNq]xfBoiAj~@e}@nl@cKpj@g[|`BaYlw@c|@`ZkRlX}Dbt@bAbQ{E|vBibB`{CmdAnTaT|Wkm@jMn@v^vP`VbWnHxW~RfqBqVwxBeUkc@","kyjdFy|bgWjj@ac@odAtu@","{ogdFesegWt_AuXcfAt\\ckBbzA","wdvcFwt|fWlClDuZyf@kMeIev@mJ_`Bin@|hAvc@","ebudFko}dWlBDmw@oC}[cMagB_gBc\\gn@uKg}@bJ}{BeG}Tu^_e@gFwW`Js_DeCu`@ud@glAsXsjAgiA_~AkkA}hC","ahfcFmxfeWpVoOj^sDw_Af`@_eB`mBemBpn@gzChrCtXaX","uqbcFqeheWxDyDo^pUwd@fE","yvccFspgeWeO~@~c@mH|\\}Y`LkXlFwf@yp@kmKsRys@dK{w@qYqfAzMwoAob@wbBqPicAoZ{_AoBypA}SatCtEwfAqAu_AgJca@qe@yz@aScz@yGccBaPwXet@q_@eqAm@aj@bEox@aTadCrCeUiJ","mjicFajceW_VtPq}Azd@}s@`o@zoDcmB|hB{pBbr@eK","gjadFmhsdW`k@`Bkp@iAqmBjYww@{Z}z@iBioAyTuReMav@c}@mm@ktA_Xw^_mBw`Bmz@uH","{ascFmiydWwE|lA`MmiC~Hm^fN_V","}ftcFiatdWrPko@mXhv@ip@p@yd@|]yaA`Twd@ZwnDm`@","{locFwk_eWwB|BtZsY","a_rcF_}|dWtSiSe]z^}IxTeKtvA","shscFo{vdWuKxh@","anecFozdfWmDwJ`}@f~D{MnmAlYtgA}Jjy@jQ~r@hq@d~J_D|n@wT|e@","gfddFy~fgWrJeEqs@bW","u|fcFgirfWeIkZm_@wn@iMic@jy@huBhBlaA_EvmArS`oCn@ldAhSlt@","idicFcpwfWmAodAgS}`@jd@z}C","afncFcx{fW}d@rDpg@wDvtAl@tq@f^","suvcFul}fWyJ{Ld]th@`QbLzjCyBhx@`T","_u}cFylagWkCyUrK`h@~e@`]v}A`n@pdAzQ","kp}cFccagWrD~G_J_X{]eyDcIo]gN}Siz@_^mG~F{BzUiO~Zus@z^","_`}cFso`gW~ElCwP}M","kjqcFiq}dWvx@ou@","wc~cFkcdgWjIv~@","y|kdFugbgWqn@iA","qhmdFyhbgWbg@rA","iaocFks{fWtWmC"],"영동고속도로":["qsybFotyeWtB{QcHn~Bv^p_BxIjnA}@`_@wSjo@ixAdhBmNz\\yHxo@q\\v}AjIxpAyQ`iA{DrkB{b@|}BeZniA_JrNoQdI}|@c@a[hKcOzQ}o@vwA_m@nc@afDf\\kpAeM","a|fbFw{viWb@}HeFva@__@d`AuLdyAdGtqDk\\fuAkMn{EtCds@`[jtAlf@hdDgCzc@{a@puArEt}AkIvtE}O~e@ug@fg@aGfY@nlAbD`c@vUlwAlP`d@nDpl@nVbl@bEh[mD`g@wc@|oAoCri@|Aqi@pj@iiB","gcqcFqsqlWpPcwBhk@{nBqA_a@mUkUcm@c@aw@kh@yWy@ub@|LwUcOeEaSb@gTbRym@|Ye`@pIyq@uAab@_Zyv@qk@yd@i[sc@_So~@yd@yp@{KqgCkRax@{Byx@u\\kkAk_@o`@eSe^i_@kXiW}b@sVy`AcEycAsRqm@gxDqbGoTgdBkVceAjKujCaEoa@c}AksBsp@kjAgh@u^aUag@oOyKie@gKeNqNqOsZwBcQ~Oc}BqEae@cRyV{g@eNee@e]s^qr@iNsy@sv@yx@kLwXyj@k`Ikb@}oAeYgzAk\\ko@iX}eAiUkbBcI{zAaPej@sNe_A_i@obAaI_a@nCkf@v_@yq@bHq\\_EgfCjFko@rL{^||@ocBbNim@nB{o@_Gez@pAsj@oDaUsXwZ_q@qAwdA|C_s@dZwUjAwt@{b@ql@`GwQwA{x@gl@s}@n@oN{Je[ch@_w@ud@}`@{jAey@an@sP}a@","{phcFqx`lWy@o_A_L{m@mPc^on@kv@tnAxrEz@zY~Rry@sCnx@pIz^vN~MllCn{@bVbPtLlZjF~o@dQnw@rh@nc@~n@d`AfW|oAr]jz@`aBjyA~d@jmAreAlqAdwA~d@|y@rFdQdN~a@bf@da@dvAne@|f@~Tz~@`e@`y@vQrOtl@xS~MxSvBr\\gZvlEwUjo@kY|`BeBlzBrDzeBp[nhD|lAf{CjZheAfB~b@","_ptbFgyckWjt@zRry@|HsyB_a@ka@aRqbAgnA{c@alA}hBwdByVmp@iWcpA}n@}_A{]uUgKgPqO}s@sFcp@iIqVmSeQ{pC{}@oPyNeIw\\dCe{@qSc}@w@szA{Luw@gN_[cj@et@wsB}fAiNuNuSuaBas@soAgBw]~D_m@","grpcF{kulWbL_f@wN|q@}S~vCfE~j@pm@naA|OrwA|IbVnwBfjA","ozfbFuawiWq@nJt@k`@mFc_@w_@wnAgcAedCu[aiDsD_eBhB{zBbY{_B~U}o@dZgiE]{WqMkZcp@aV}QoOmf@w{@oSc|@mf@uh@c`@atAmm@kq@","iszbFygleWcE|Elf@{s@kmAzzAuI|Rch@vsCvH|wAuQpdA}DviB}a@x{Bic@rxAoTlLy}@e@}UdHeShUer@~yAir@~c@}~CdYqpA}L","a_xbFqgafWdAcGwEfi@h@jpAql@tkB","}jrbFm_yfWdD`dBio@hkFin@vyAsl@xaAaDtf@xBeg@zw@usA","m~rbFyjrfWiQtfB~k@maFcJccCfQacCuC_iA|AgZdQgaAtLe\\ziAoqApdAkrBrhAavDdT_xBuBqeCbb@inAbH}b@eBcf@yWaq@_Fyp@gP{d@aWe{A_CcdBfHy_@~h@{g@|Mib@dI}vEsEi~Al_@snA|Dk[cAod@sh@}~C{UyaA_Dyl@zMedF|[ysAeGyqDvL_yA`d@usA","gmrbFmmyfWaA_i@|Me`BwIdwC","sdtbF{imfW}JxRbTwe@tIie@","{kvbFywifWld@ou@ek@pdAmDlTdKoc@","}vvbFuchfWc@cDpOt{@Nd^{t@f|B","wfvbFqlffW}B|n@nA{t@{Ny_A","_fybFya{eWcFrRnj@kdBi@}pAjFek@zo@}iB","uxybFowveW~AjZtSvw@oV_wAjJyqB","sqxbFgyqeWxB`n@yFwlAkJmj@","odybFegneWuCbE|Rua@lFme@","oaxdFiiroWcGue@uQsg@vZnvAva@pmGzF|Xb}@laArIjWdF~d@z`@fu@dc@tZxg@dN~QnVnEzd@_Pf}BvBjQvOtZzP`Ptp@|SrWfj@~g@d^jp@fkAhzA`nBzGpe@}HpmAy@t`AzUz`A~SndBjzDbfG|Pri@jDf`AdW|cAnWlc@v_@vXvRx]v[bZxLl[zRfv@lB`x@vRfy@jK|eCze@vr@hS|~@~Yha@tm@zg@|Xjx@j@`a@eIpm@wYh`@{Pxh@yAtUxCpSvTzRdf@uLnWz@py@ri@rd@q@bS`JrH|Oh@xXy^~jA","{eydFqmuoWiIq^zRns@","_d~dFm~npWc@sR|AldB_G|Uw_@zq@iBbo@zGrX~h@jbAb`@zmBzH~yArPdrAt]`vAp[vn@hRtcA","we~dF{{opWG{o@Zty@","{u}dFocspWxTgc@eZtn@wIhj@","gynbF}aggWzIkLqkAxrAeNj\\{VrwArCxhA_B`b@","oyjbFg|ngWxDaNit@~eCkdA~sB","}uibFepwgW~DfeBiRzqBmOvj@","w~neFiteqWy\\_ViMu\\jlAzoAla@vkA`v@xc@t\\ji@nOdKl}@m@tw@tk@dP`Bpl@yGvg@b^nRnEhR{Ava@ySj[yFv~AgBrYvKpNtb@~@`pCoM|p@gk@lkA","amnbFyiggWm|@naAp`A_hAb^yv@","i}{bFu}jeWzb@eb@","qdubFcrkfW{@xBzTwf@","uumbFovhgW{`@`n@gdAjjAyR~q@","woqbFehcgWdNkc@`UwY"],"중부고속도로":["m`k~EgvuhWdc@o]","uhj~EcmvhWsm@lR{gAvFcnAyFwyAbPsyB_c@}fEkLoUkEkyBaeBsbCc{AiuAugBkhAgiAux@w}Acd@o[mi@_JusBlGuSpPe`@x~@gUhMk_Aa@a`AkQklAbUe]|QedAvaAo]vKgpIqJcfHv~@}rDocA{bD{_@kzFj`AuzDf{CqVpHsoC`Gc`Dzc@icJa]gUjIqmAf_A{nCzj@c]|P_b@tk@cb@v[khCdsCebAh~@{_@pmAiiAdw@g}@ptA_v@hb@yq@np@_iC`u@y}DlXcfB|k@i}A~t@mdAlUoWvOwYl_@e[tr@uk@jaCyTzZipB`f@mz@tc@ov@jQcsCpcBwWfJ_k@rDaOtJwKx\\cD`hBwFb_@","aqf_F{r}hWuZkb@rv@|}@dvBnpApgBpyAj\\zNdrElNvyB~b@zyA}ObkApF`_BkC","eqadFiiigWlHy_CzLo]fQ_Jvq@}FdgD_nBjs@wNvu@ib@lpBae@zVy]jl@qaCj_@ww@bY{[~[kPjdAaW~sAwp@hgBol@d|DyWfgCws@~w@_u@|t@_b@p{@}rAjfAat@xa@qoA`mAkiAt}BihCta@o[fb@ik@|\\}P`oCkk@~_BmhAf^yAboApMryFdP~}Cyc@joC}F~]eNnsD}uCfzFe`ArbDp_@dsDxcAffHy~@bpIvJ|]cLbxA}oAp_AiVr`@mAt}@bQj{@e@bUeQzb@__AfSmLrYqBzyA{Art@dUj\\v^hm@lnAlsBz}B","wu}cFgpogWsq@~V"],"중앙고속도로":["upi~Ewa`pW{JvfAgUr|@pm@ksDjKgV~sAonA~jAgJzfC|j@rdAxf@je@`f@db@nUnkAt`BrTfKfgAkCriAmyAzQwIjOZpcAfYbaAiLfo@hKdh@qUhZ@hYhTrf@xeA~s@pXbb@rg@r}@f[dk@bbAtfCjt@n\\aDzgBmpAjrAhP~aA}T|xAkQdV|Ff{@xk@juAGlzA`a@zi@jb@ruB`fAfoBj\\~VyAdn@_c@t`@eDxxAx`@jk@je@`kAoJnu@xQjt@lHhy@bf@riAkLvmArNhg@tTfnBdTv{B_UthBbG|VbSz^xoAxXpQ`Ok@zPaJtzBkuBj_BccAla@sMxoDgB~uBnEhUnL`l@zy@r`Btn@ll@dSdeC`S","qki~Eow`pW`Joc@|P{Vi^|cAgNvsAyj@hwBge@~m@i^|iA{a@z}@qZhUqqBpg@yd@va@kkAjo@{[_DwwAygAkwDobAewB{}AifB}UwaAvGgsBdc@}tCteAerBvpBurD|Pmn@~XewAteCmgBfdFqpAxuAgNtY}jB`aJiQhvAsM``@lAxiAuD~tAo[jeBwIrRg~@~aAs_@hVc`AfrAqwB~jBe[jH}tAlHi`Ba`@_XnGa|@ri@uw@j`Ai[zjAwm@jk@cO~iAqj@xwAyRvwC_G`Wsn@f`AgjAtf@iYfUgqA|cCi\\`^yeBzy@qVcAkd@aSeZfAqtAn`AkxAlTya@lf@kOnHshAu@k}AcOk`Al\\{^zaAqQj_A_LdXaRhPio@`Xkb@ja@ca@xTce@bwAsc@xk@kd@t^qj@p{@oQf~@wh@hh@uIp{AcNpb@ks@pp@ya@ll@idAbn@oj@ngAyz@~w@uI~XeIzgAqj@`qBuzBjcCuxBbl@a_Bx_AouAbMknAuCeVyJmm@ko@sk@ayBqTa_@o`@uNqzAxAmYeDmvBktA{hCof@gVgTysAqnBcj@giAcP}Mk]h@qg@pd@iRfHct@eHoq@`PgrAaPeOvCgo@bd@woAcFwiAzOqwAj_AiyAflCulBztAukAd}AmTdk@aYzeC{IrNqp@`a@aNhPkQpkAqIpSeTvMejAhJq_Adn@yq@deBsK~hBoW~e@gx@`dA}OfFgu@a@yyBeWyU|AmVvSqx@pwBkQnOmTnF{cCmPeTpDoZrQ}Oz@kNsJek@abAmt@iV}S}A{QhPqe@puB","kx_~Ec{cpWhhAlf@|l@fk@n\\pPbzA|lB~lAv@bi@ql@amJkhDosBsd@olAdHcmAtdA","e{r}E}l`pW~Mc@aZpFch@vq@","icw|Es|xoWxiAcVaqAvVc}@_QsOP_hBhpAu`@tB_bC}r@ak@_bAu}@m[id@cj@_t@aYgd@obAkS{Qg]}Buk@rVgo@iKaaAjLghAmZ","ofo|E{lxoWbJMka@eEsr@ch@qPcFqtA~N","efl|EugxoWjfAvZ`SzO{oBgs@w~@~@","sbi|E_svoWpf@jYun@ma@","efe|EyetoWxaA~NufA{Q_oA}n@","{xb|EorsoWzOhDkZsG","k}l~EwnwoWcUpp@te@swApa@uf@lV{}@","ino~EipsoWwu@`RvgAw]xg@e`A","{~weFcqyjWeUuBeUs_@no@ta@rk@mVl~BpPv_@cGz[oa@do@yhB~WwR~Qm@xuBzVtx@h@`ReHbnAacB~KcnBvr@cgBx~@gm@djAiJtScMhJsTfQgkAxMcPxp@ea@~I{NxYeeCfU}m@~kA{|AfmBcuAh}A_pCjpAey@|iA{OpoAdF~|@uh@fvAnQxo@mQnt@zGnRkHrg@qd@d[m@nPzMzb@~}@d|AxyBvYnVpdC|c@lwB|tAlYfDlzA{A~]nLxTj\\bn@l~Bhm@xn@~RdJ`oApDjxAiMh_B}_AbyBwj@|zBafCvi@goBrIqiAfIuW`x@ut@|m@ujA|fAqo@d_@aj@ns@kp@tNya@xNuy@fd@agA`PkdA`j@sz@bc@k]zd@im@de@awAx_@uSpc@ob@fo@uW`QcO|KaVpSqdA`^e`A~_Ak\\z`BnOjeAd@zP{In]mc@h{A}UntAs`AxYcAfd@`SvV`AdfB_z@l\\_^lqAcdC|YwUdiA}e@vo@_bAvGcY~R{vCxh@guA|NyiAtm@ik@l[}jAty@kbAtlAeo@zS`@vvAv_@xrA}Hp[sItxBmmBz{@{oA|a@mXz{@y_A`KsVhZyaBzD_uAqAqiApMs_@lPqrAzjB}_JfOo^rpAivAvmBknFjoA_zBvWeQ`]eIjlDsOboBgoB|xCsgAlrB{b@r~@mG~hBvUxtBp|Ab~DzeAt_BhkAxWeCjcAuk@~e@_a@`x@sS","_xa|EahsoWjZHvZ{U}x@tTeLgC","w~|{E}ctoWfm@xQhStQ_fB{q@c]^q^tP","ejt{EszqoWnT|M}WeOqs@aG_u@{P}fAlKa[aT","{lp{EmaqoWdIj@wYIiq@`L}c@kW","o}j{E{qooW`Ef@uy@{Jyf@wTwgAyL","_x}eF}dzjWqGhVf\\u{AjToN~_A~Ut`@jl@","ufbzEwmmoWydCsSsnCcbAok@{y@aN{JepAmF}mCGm~AvEcwB`rA_wBdrBiVtJkOqA_N{J{a@_tAgXqSqgBwFusBnT__AcJ","uj~eF{rxjWbIwY"],"통영대전고속도로":["ebw|EyoaiWpBt@i}@qK","ykx|EovaiWth@hF`l@l]nk@hPx}@ffAbXxBlr@sQzMlGdt@hw@hV|CbP}IncAolBxTiRpWqEpy@~J`i@wCt`Eu`Bfj@ChzA|a@|dAyLbz@nO`V{B`jAcbA`y@{nAfOoM`^iFbiAbRv{@PrVgEpPeMp`@kk@j`Aem@ro@{u@tmAsl@`k@qe@","_no|Ec_~hW~IrIi]oRsj@`QeXc@oMkIeo@e{@gn@cRqi@k\\","ktn|Egf}hW`Zf^uh@ol@","uhutEsejnWnYm`@y^`h@yt@|wAyC`]bDjs@{Hne@yu@p~@cy@d{As}@`lBw\\n|AarA`vBqY~o@cP`yCwnAlmBgg@n{B_\\n}@sf@pl@{hB~dAaWlVkUhh@s`AjeFsTnn@kRbUisAx~@_dAlcAij@vhAgy@lXuYtSqpCtpFk_@hO{|@kHs[~Cs_@`Wi`@~_A_WxWiTtDeqA^yh@vOc`Anr@s_@~dAaRpYg}@ff@el@jOwvBvG_sAzO{XxQi_@ls@qRjTo~DhhA{Vf[{VjkAwk@tzAkfBrcBqSlIujAfJg`Avi@c`@~Lc\\rAyv@}Fe\\|Hi_AdeA_c@zrA_b@zm@ijAhr@mp@~@uTfFsTxReL~X","_dl|Ema}hW~DmH{Zrd@eN|BgOuD","}yf|Eih`iWfFAgjA_K}WpEcUrR_p@hnA","ekf|Eci`iWxo@wQiw@nR","g{xwEu`|jWad@bb@xf@ef@zIyRfSu}A","grxwEcq|jWka@ni@c_CfvAqa@jOu_AnOcj@o@iv@qWyVgP{a@kg@k_@}Og[g@wa@nGeo@rX}UbWgT|e@sIpoAge@nr@wJj}@{[jm@gYjfAcQ`M{s@|QeXzg@a_@|b@}Pbt@qL`VgkAreAqgAtf@qrBjcE_]|`@y`AdbAceA~Wmd@fu@cUnP}bBjJcc@uFu^{O}zCmvCmqAkiBeXyPgkB{VitFWeg@kOknBiqA}i@kJs}A_GmhB`i@{qCkY{i@dG_l@hXcm@dw@ogAzbAui@b~A{It{@cGzbBce@~p@ib@tT","kskvEap}kWuZ|Zkv@b]o{@jNxpCukAfe@ynAx}@{o@fj@aPdwAiBrTwGzQuT|Xqv@d[sZpf@qI||@nHfYoIbOoQ`gC}cFtY{S`y@gX~h@qgAjeAwdAl~AwhA`Yyn@pmAsfGb^ye@toB{hA~f@ml@rj@aiBvW}pAvnAumBrQ}xCfYeo@|oAksBnf@{pBxnBcwD~u@u~@bI}e@iDmv@rCyY~t@{wArd@yn@hq@mt@~u@sVbSiOrp@enA`w@_q@`}@aoApd@ka@pc@wLzgCrFxgAkg@pcAnMhpAiRnpA_DzS}LtMsWnE}r@dWigA","_httEcnknW`HsIgNtP","w}xsEqy|nWkWbgAaGxv@{KlSmQzKqrAlDiwAzPox@kLclApg@ghCyGgc@nLe\\rXseA|yA}v@bq@ot@zqAqfAfc@sg@pi@","qea|E{ybiWr^qNmsCplA","}d_|EoqciWvWxAdp@|Q}jAsT_^|F","itzxEykajWio@bsAblBoyDtfAof@`iAkcAdNmVjPit@~^sb@pV}f@fQaKlh@uJ|MuL|Ua_Ad_@ut@bJ{{@hd@cq@jJwpAbSgb@dc@qa@t`AoXt`@Pd]tNla@dg@~TfOlu@dXld@jBt~@yLbe@yNvzBqrA","ai|yEmcbjWgd@cRzq@~TdpFBtnBbXnTfO~qAziBlt@jn@buAn{Ajg@|Yxj@bIxqAwF|WmGvq@}aA~kAc\\daBekB","{t{{EqlbiWdp@cHur@nGsb@qM","a|i{EwtiiWxKqGaa@hWmf@nq@aYzMypAEy~@iQm^lFqOvM_~@dtAydAl|@_Z`Bgp@mNe]~B","wfc{Ee|niWyj@ne@kiA`i@ep@|u@c`@jV","_q`{EiipiWwz@x\\baBor@vbAu}@bfBwbA","w`zzEwauiWueBjbAubAr}@}`Brr@","gyyzEgfuiWr}@aX","}qwzEobviWxb@yThc@sl@pSsdD|k@{aBneAq~@xh@oq@xc@wXf_@}Irc@eAd|BzYxkBqh@raB|Eds@lOd~AbgA","}zwzE}_viW}}@~W","{fdwEablkWoJlFzqBekB`l@_{AfWklAtQqVbz@_Zvt@}LrmA}^zPmOte@_|@pXqQ`yA{PzwAcC","y_ewEuvkkWofApImhA`n@j}Cq|@","sctwEqxakWsRxGcr@r@~qAgQns@qd@r`@uk@hd@kuAb_AwdAx`@cIhbAnF|d@uJ","kgxwEal}jWdBqKqKrc@","gqvwEokakWyIrEtPgH","azwwEgw_kWcIr}@","mvwwE{``kWq@rClI_UnPsQ"],"평택파주고속도로":["qzndFcvceWgBgBpW`O","aendF{iceWw[cU_]ahAyeAyx@gWhAukAnx@ag@hQu`Ca\\id@kOew@eAs_@jOqg@xr@}Jr\\aV|~Amd@dkAq^xe@}i@b]km@`MiqBhBmqA~`@uoAjEajAxi@}o@pQe^_B{u@e`@o`@iCgw@tU{fAfJuS~Nwg@jr@ao@lHcl@lQ","cqgbF{kzeWhQiKka@`Q}{BtOmgBuH_kBdO{PrMoZ|k@wYxXaeB~`@weB`u@gtAjwAirB|dComAzy@kn@bp@q^|P{lBth@","k`sbFucyeWgNjUhReYbYmKf{AkIriBhHhyBoOja@yP","{ywbF}wueWmE`A~dBqa@~WcWtPw[","sy{bFmiseWa~@|~@rtAmwAvaB}r@","slacFgcmeW{M|LxaCesC","yiicFeaheWcJjC~uB_n@~Z}Rzf@aj@p}@oi@","ueodFyedeWmBcIhJpU","gbldFcigeWhRnDySyCgg@nT_W]wf@fKuXiF","ojxeFwhydWir@dDhx@kEpiAgXl[|Gfl@z[~_@rBjm@aPbqAal@pkA_D~qAsa@`oB}Ado@cMxj@}]l_@sg@te@}kArSg|AtIcZ|f@es@~\\oOrt@Mnk@zPr_C~[vh@}QrjA}w@lTyAfhApz@xUzu@","m__fFyavdWdh@_Ppp@uH~j@cu@zY}O","qppdFawfeWzLtM|Ut@vc@yJx\\Sfh@}TpOdE"],"호남고속도로":["kb`uEsnxgW}e@nZ}p@dN{c@fRj~Bw}@|q@}P~e@sp@b{@aq@ni@eo@`Zwy@fz@wfGna@}uAhc@{pDkEegCbCgkCjd@mvCdBmlAvIic@p@{]","m}vuEeioeWiAlr@hF_mCjKsfAaBaT{SiRuc@wFoo@JsQyEkOiOwd@}gAux@of@_N}OeJ_f@`IeqAyS}x@@gv@u_AgeBe]y]yFiq@_Tuq@gI}mBykA{bB_JyXoR{_CtSkbAxScqCqDkWuVyc@gBcSt`@kbCdB{k@pGcSfVoZtJ{f@zQob@d^a`@dN{w@`n@m_AxGel@dc@{eAvT}Wjj@oYraAgLbh@bDdQyBrcB}j@pzBguAd^yLbv@~BrqAj{@`wAd[h~@kMnq@wv@fl@iNrZkQ","onxwE{o}dWqDDzZNznCll@hhAna@|PsDd`@kYvoA_EbrAms@`[eIl`@xAlnAn^`sA|FzRqEdd@m[`eAbB~s@kN|~@pAvqAe\\n[iS~OyAjfBvk@dzA~yAjl@tKvf@rVpq@jBf\\jXxTrCleAmo@rtAeLhu@{{@|wAsmAxn@as@|VeHx`B}Nhh@yXf`BoyB|DsX@kmAlTsk@lWoZhAyl@","mq}yEkbnfWrHdCyoAe_@onCa@oUcN}Vyb@","mb~yE_infWeKgDle@tO","uyjyEksdfWjIdKsyAkbB}c@wXi~Cim@auDkwBaaCqQ","mkkyEidefWui@wm@p}Aj`Bj^~HhpAeHrUzCtnAjt@~_A|`A`rBv{@j^nd@~c@zkA|UzUj^rKzjApEbf@bS`e@ji@lm@rhBzPnYlY`S~u@jPzQbLbtBfuCziAtp@x_Ah_Bjf@b~Ar_@|f@jZ`R|gBvq@ntAzPnl@v`@d_Ata@vj@ff@~b@|B","skjyEacdfWbSpOyVuS","il}zEivwfWwx@gDjfAtCtvBmBxViH~b@o`@fTyJlgAyJvVz@v{@|j@`eBhSjpAro@dR|Qpg@bz@tQtH~r@hIbVhMrm@bcA","}q|zEuxwfW`vBgEsaD`FyfCkZa{Ab`@","sokzEuyufWjBnCoPkRklAso@wgB_Tep@if@mRkG}|ApJmcAjr@","o`kzE_cufW|AfDuMmV","of}yE{|mfWrdCzRvpDxuBx}C|l@r]pRpZr\\","kqayEyf`fWvf@l_@|lApb@|VpPfVn]fa@rgAjXzY~]pKbkAhEmoIonFsi@}j@meAco@cXwH{vAfHg^aI","_jlxEe~leW`[lZfm@nV~PtSwgB}vA_aBw{BadAgYqWyPeR{Zy`@mpA}Tme@kb@m`@k`@{N","u|fxEwefeWpPte@xYna@r[vTrc@fOaoB}uB}Rkp@sy@uvA","yr`xEelaeWg{Aki@","mnxwE}p}dWnEMyp@mCgl@ig@wxBifA","s|wwE_q}dWdcD~s@onDkt@","ayqvEwz{dW~t@nRzl@bXseBqn@usAcsAgaBuh@kPbBeZrRurAt\\{~@qAoq@`NwgA}Aos@ha@kyAwFmlA}]u[wBs`@`IawAzt@ofAvAom@z`@}Ts@uj@iX","{xavEam`eWbMePm^`f@kl@fc@sfB`hBalAxHajAhq@cRoCg_@qYoi@i@","ww}uE}~aeWxb@wI_vBpVy^zR","yqyuEyqeeWlSsX_tAbgBq`@rX","y_wuEsdneWpAgt@iCjmBiXp]ySrh@{@`tAyJxa@","c|vuEknpeWh@o[mA~o@","ytutEakmhWlGgj@yYtaCwa@lxAeeAhfHeL|Wck@pq@i~@jt@md@bo@wq@nPqg@v[a~@nRiu@h`@ei@dNkj@lp@_T`Kkh@tFqXiAeeAcXskAwx@iq@gGkf@rLabCvyAg`Bph@s}@e@s}@dLig@dWgWpY_d@dgA_Ihn@un@baAaKhq@}^ra@sSvf@_Jzd@a[fc@uEjx@i`@l_C~AxRtWnf@tCpUwS~pCkSpbAnAdi@zOxwAtIvVxkA|dBnJ~qB~Rhl@tFpp@r]l^j_AxdBJvx@nS`x@eInhAbExc@dPhWr~@bl@d`@vaAlOjQpTdGjz@h@hf@|MbH`[kMraB","mgutEgoohWb@qDaEn]","cqstEc}aiW_@jZsJxh@{A~iAse@rxC\\n}G","}{{uEsrxeW|W|s@","qe{uEeeweWoPgf@","one{EspwfWdc@qD`bA}Zd`BpU","u}fzEsorfW|N`Xya@_j@}kA}TaOqK_OuX","cwezE{qpfWpWhe@`UpMvlC_@bk@vN","}xezEgvpfWySi_@","az{uEynxeWtMb`@"]};
+
   var META = {
     open:         { label: "운영 중",   color: "#E31937" },
     construction: { label: "공사 중",   color: "#F59E0B" },
@@ -513,6 +566,7 @@
   var elSummary = $("summary"), elQ = $("q"), elQClear = $("qClear"), elResults = $("results");
   var elSheet = $("sheet"), elSheetBody = $("sheetBody"), elLegend = $("legend");
   var elRouteList = $("routelist"), elRlBody = $("rlBody"), elRouteChip = $("routeChip");
+  var elRouteClear = $("routeClear"), elLocBtn = $("locBtn");
   var elToast = $("toast");
 
   function esc(s) {
@@ -547,6 +601,7 @@
   /* ── 상태 ────────────────────────────────────────────── */
   var state = {
     status: { open: true, construction: true, planned: false },
+    statusBefore: null,
     route: null,
     q: "",
     selectedId: null
@@ -588,6 +643,7 @@
   });
 
   map.setView(HOME_VIEW.center, HOME_VIEW.zoom, { animate: false });
+  window.__map = map;   /* 테스트·디버깅용 참조 */
   L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 90 }).addTo(map);
 
   /* ── 마커 & 라벨 ─────────────────────────────────────── */
@@ -700,6 +756,11 @@
       visible.push(p);
     });
     visible.sort(function (a, b) {
+      /* 노선을 고른 상태에서는 그 노선의 휴게소 라벨을 먼저 배치 */
+      if (state.route) {
+        var ra = a.route === state.route ? 0 : 1, rb = b.route === state.route ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+      }
       var oa = ORDER[a.status], ob = ORDER[b.status];
       if (oa !== ob) return oa - ob;
       var la = (a._merged || []).length, lb = (b._merged || []).length;
@@ -728,6 +789,123 @@
   }
 
   /* ── 표시 동기화 ─────────────────────────────────────── */
+  /* ── 노선 강조 ───────────────────────────────────────────
+     선택한 고속도로의 실제 선형을 흰색 외곽선 + 파란 이중선으로 그립니다. */
+  function decodeLine(str) {
+    var out = [], i = 0, n = str.length, lat = 0, lng = 0;
+    while (i < n) {
+      var b, shift = 0, res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < n);
+      lat += (res & 1) ? ~(res >> 1) : (res >> 1);
+      shift = 0; res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < n);
+      lng += (res & 1) ? ~(res >> 1) : (res >> 1);
+      out.push([lat / 1e5, lng / 1e5]);
+    }
+    return out;
+  }
+
+  var lineCache = {};
+  var routeLineGroup = null, routeLineBounds = null;
+
+  function routeColor() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "#7cc0ff" : "#1d5fe0";
+  }
+
+  function ensurePane(name, z, noPointer) {
+    if (!map.getPane(name)) {
+      var p = map.createPane(name);
+      p.style.zIndex = String(z);
+      if (noPointer) { p.style.pointerEvents = "none"; }
+    }
+  }
+
+  function clearRouteLine() {
+    if (routeLineGroup) { map.removeLayer(routeLineGroup); routeLineGroup = null; }
+    routeLineBounds = null;
+  }
+
+  function drawRouteLine(route) {
+    clearRouteLine();
+    var enc = LINE_DATA[route];
+    if (!enc || !enc.length) return;
+    ensurePane("routePane", 450, true);
+    var g = L.layerGroup();
+    var bounds = L.latLngBounds([]);
+    var col = routeColor();
+    var list = [];
+    enc.forEach(function (code) {
+      var pts = lineCache[code] || (lineCache[code] = decodeLine(code));
+      if (pts.length < 2) return;
+      list.push(pts);
+      pts.forEach(function (pt) { bounds.extend(pt); });
+    });
+    /* 외판선을 모두 먼저 그린 뒤 안쪽 선을 그려, 이음새에서 흰선이 파란선을 덮지 않게 */
+    list.forEach(function (pts) {
+      L.polyline(pts, {
+        pane: "routePane", color: "#ffffff", weight: 10.5, opacity: 0.92,
+        lineCap: "round", lineJoin: "round", interactive: false, smoothFactor: 1
+      }).addTo(g);
+    });
+    list.forEach(function (pts) {
+      L.polyline(pts, {
+        pane: "routePane", color: col, weight: 6, opacity: 0.98,
+        lineCap: "round", lineJoin: "round", interactive: false, smoothFactor: 1
+      }).addTo(g);
+    });
+    g.addTo(map);
+    routeLineGroup = g;
+    routeLineBounds = bounds.isValid() ? bounds : null;
+  }
+
+  function routeBoundsWithPoints(route) {
+    var b = routeLineBounds
+      ? L.latLngBounds(routeLineBounds.getSouthWest(), routeLineBounds.getNorthEast())
+      : L.latLngBounds([]);
+    points.forEach(function (p) {
+      if (!route || p.route === route) { b.extend([p.lat, p.lng]); }
+    });
+    return b;
+  }
+
+  function fitRoute() {
+    var b = routeBoundsWithPoints(state.route);
+    if (!b.isValid()) return;
+    map.fitBounds(b, {
+      paddingTopLeft: [22, 176],
+      paddingBottomRight: [22, 104],
+      maxZoom: 11,
+      animate: true
+    });
+  }
+
+  function setRoute(r) {
+    var prev = state.route;
+    state.route = r || null;
+    closeRouteList();
+    closeCard();
+    if (state.route) {
+      if (!prev && !state.statusBefore) {
+        state.statusBefore = { open: state.status.open, construction: state.status.construction, planned: state.status.planned };
+      }
+      /* 선택한 노선의 휴게소(운영·공사·예정)는 모두 보이게 */
+      state.status.open = true; state.status.construction = true; state.status.planned = true;
+      drawRouteLine(state.route);
+    } else {
+      clearRouteLine();
+      if (state.statusBefore) { state.status = state.statusBefore; state.statusBefore = null; }
+    }
+    sync();
+    if (state.route) { fitRoute(); } else { fitVisible(); }
+    /* 선택 시 생기는 ‘해제’ 칩이 화면에 보이도록 칩 줄을 끝까지 스크롤 */
+    var chipsEl = document.getElementById("chips");
+    if (chipsEl) {
+      window.requestAnimationFrame(function () {
+        chipsEl.scrollLeft = state.route ? chipsEl.scrollWidth : 0;
+      });
+    }
+  }
+
   function matchesQuery(p, q) {
     if (!q) return true;
     var hay = norm(p.name) + "|" + norm(p.route) + "|" + norm(p.dir) + "|" +
@@ -800,6 +978,12 @@
     return n;
   }
 
+  function baseSummary() {
+    var o = countStatus("open"), c = countStatus("construction"), pl = countStatus("planned");
+    return "운영 " + countGroups("open") + "곳·" + o + "지점 · 공사 " +
+      countGroups("construction") + "곳 · 예정 " + pl + "곳";
+  }
+
   function initCounts() {
     var o = countStatus("open"), c = countStatus("construction"), pl = countStatus("planned");
     $("cntOpen").textContent = o;
@@ -808,8 +992,19 @@
     $("lgOpen").textContent = o + "지점 · " + countGroups("open") + "곳";
     $("lgCon").textContent = c + "지점 · " + countGroups("construction") + "곳";
     $("lgPlan").textContent = pl + "지점 · " + countGroups("planned") + "곳";
-    elSummary.textContent = "운영 " + countGroups("open") + "곳·" + o + "지점 · 공사 " +
-      countGroups("construction") + "곳 · 예정 " + pl + "곳";
+    elSummary.textContent = baseSummary();
+  }
+
+  function routeSummaryText() {
+    var c = { open: 0, construction: 0, planned: 0 }, seen = {}, places = 0;
+    points.forEach(function (p) {
+      if (p.route !== state.route) return;
+      c[p.status]++;
+      if (!seen[p.groupKey]) { seen[p.groupKey] = 1; places++; }
+    });
+    var total = c.open + c.construction + c.planned;
+    return shortRoute(state.route) + " · " + places + "곳 " + total + "지점 (운영 " +
+      c.open + " · 공사 " + c.construction + " · 예정 " + c.planned + ")";
   }
 
   function updateChips() {
@@ -827,9 +1022,25 @@
     if (state.route) {
       elRouteChip.classList.add("active");
       elRouteChip.textContent = shortRoute(state.route) + " \u25be";
+      elRouteChip.setAttribute("aria-label", state.route + " 노선 선택됨. 눌러서 바꾸기");
+      elRouteClear.hidden = false;
     } else {
       elRouteChip.classList.remove("active");
       elRouteChip.textContent = "노선별 ▾";
+      elRouteChip.setAttribute("aria-label", "노선별로 보기");
+      elRouteClear.hidden = true;
+    }
+
+    elSummary.textContent = state.route ? routeSummaryText() : baseSummary();
+
+    var lgRow = $("lgRouteRow");
+    if (lgRow) {
+      lgRow.hidden = !state.route;
+      if (state.route) {
+        var n = 0;
+        points.forEach(function (p) { if (p.route === state.route) n++; });
+        $("lgRouteN").textContent = n + "지점";
+      }
     }
   }
 
@@ -880,11 +1091,10 @@
     var btn = e.target.closest(".rl-item");
     if (!btn) return;
     var r = btn.getAttribute("data-route");
-    state.route = r || null;
-    closeRouteList();
-    sync();
-    if (r) { fitVisible(); }
+    setRoute(r || null);
   });
+
+  elRouteClear.addEventListener("click", function () { setRoute(null); });
 
   /* ── 검색 ────────────────────────────────────────────── */
   function searchList(q) {
@@ -1049,6 +1259,8 @@
         '<div class="stat"><strong style="font-size:13px">' + esc(openedTxt) + "</strong><span>개소일</span></div>" +
       "</div>" +
       '<p class="addr"><span class="pin">📍</span><span>' + esc(p.address) + "</span></p>" +
+      (myPos ? '<p class="note me-dist">📍 내 위치에서 직선거리 약 <strong>' +
+        haversineKm(myPos.lat, myPos.lng, p.lat, p.lng).toFixed(1) + " km</strong></p>" : "") +
       (p.note ? '<p class="note">' + esc(p.note) + "</p>" : "") +
       sibling +
       '<div class="actions">' +
@@ -1128,6 +1340,7 @@
 
   $("fitBtn").addEventListener("click", function () {
     closeCard();
+    if (state.route) { setRoute(null); return; }
     if (!state.status.open && !state.status.construction && !state.status.planned) {
       state.status.open = true;
       sync();
@@ -1142,6 +1355,7 @@
 
   $("themeBtn").addEventListener("click", function () {
     setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    if (state.route) { drawRouteLine(state.route); }
   });
 
   /* ── 알림 ────────────────────────────────────────────── */
@@ -1154,6 +1368,99 @@
   }
 
   /* ── 지도 이벤트 ─────────────────────────────────────── */
+  /* ── 내 현재 위치(GPS) ───────────────────────────────── */
+  var myPos = null;
+  var meMarker = null, meAccuracy = null, meBusy = false;
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    var R = 6371.0088;
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLng = (lng2 - lng1) * Math.PI / 180;
+    var s1 = Math.sin(dLat / 2), s2 = Math.sin(dLng / 2);
+    var a = s1 * s1 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * s2 * s2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  function meIcon() {
+    return L.divIcon({
+      className: "me-wrap",
+      html: '<span class="me"><span class="me-ring"></span><span class="me-dot"></span></span>',
+      iconSize: [26, 26],
+      iconAnchor: [13, 13]
+    });
+  }
+
+  function showMe(lat, lng, acc) {
+    myPos = { lat: lat, lng: lng, acc: acc || 0, at: Date.now() };
+    ensurePane("meCirclePane", 405, true);
+    ensurePane("mePane", 645, false);
+
+    if (meAccuracy) { map.removeLayer(meAccuracy); meAccuracy = null; }
+    if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+
+    var ll = [lat, lng];
+    if (acc && isFinite(acc) && acc > 0) {
+      meAccuracy = L.circle(ll, {
+        radius: Math.min(acc, 3000), pane: "meCirclePane",
+        color: "#2563EB", weight: 1, opacity: 0.5,
+        fillColor: "#2563EB", fillOpacity: 0.11, interactive: false
+      }).addTo(map);
+    }
+    meMarker = L.marker(ll, {
+      icon: meIcon(), pane: "mePane", keyboard: false,
+      zIndexOffset: 700, title: "내 현재 위치"
+    }).addTo(map);
+    meMarker.bindTooltip(
+      '<span class="pill"><span class="sw"></span>내 위치' +
+      (acc ? '<span class="t">정확도 ±' + Math.round(acc) + 'm</span>' : '') + '</span>',
+      { permanent: true, direction: "right", offset: [13, 0], opacity: 1, interactive: false, className: "lbl lbl--me" }
+    );
+  }
+
+  function refreshOpenCard() {
+    if (!state.selectedId || !elSheet.classList.contains("open")) return;
+    var p = byId(state.selectedId);
+    if (p) { openCard(p, null); }
+  }
+
+  function locateMe() {
+    if (meBusy) return;
+    if (!navigator.geolocation) {
+      toast("이 브라우저에서는 위치 기능을 사용할 수 없습니다.");
+      return;
+    }
+    meBusy = true;
+    elLocBtn.classList.add("busy");
+    elLocBtn.setAttribute("aria-busy", "true");
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      meBusy = false;
+      elLocBtn.classList.remove("busy");
+      elLocBtn.removeAttribute("aria-busy");
+      elLocBtn.classList.add("on");
+      var c = pos.coords;
+      showMe(c.latitude, c.longitude, c.accuracy);
+      map.setView([c.latitude, c.longitude], Math.max(map.getZoom(), 12), { animate: true });
+      window.setTimeout(scheduleDeclutter, 350);
+      refreshOpenCard();
+      toast("현재 위치를 표시했습니다" + (c.accuracy ? " (정확도 ±" + Math.round(c.accuracy) + "m)" : ""));
+    }, function (err) {
+      meBusy = false;
+      elLocBtn.classList.remove("busy");
+      elLocBtn.removeAttribute("aria-busy");
+      var msg = "현재 위치를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      if (err && err.code === 1) {
+        msg = "위치 권한이 거부되었습니다. 브라우저 설정에서 이 사이트의 위치 접근을 허용해 주세요.";
+      } else if (err && err.code === 2) {
+        msg = "현재 위치를 확인할 수 없습니다. GPS 신호를 확인하고 다시 시도해 주세요.";
+      } else if (err && err.code === 3) {
+        msg = "위치 확인 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.";
+      }
+      toast(msg);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  }
+
+  elLocBtn.addEventListener("click", locateMe);
+
   map.on("zoomend", sync);
   map.on("moveend", scheduleDeclutter);
   map.on("resize", function () { sync(); scheduleDeclutter(); });
